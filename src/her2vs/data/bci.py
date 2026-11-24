@@ -66,9 +66,9 @@ def build_index(root: str | Path) -> pd.DataFrame:
 def add_val_split(df: pd.DataFrame, val_fraction: float, block_size: int, seed: int) -> pd.DataFrame:
     """Assign split in {train, val, test}. Test = official test, unchanged.
 
-    Validation is built from contiguous blocks of IDs (proxy for slide-level
-    grouping, since no WSI ID is provided), chosen per HER2 level so the
-    validation set keeps the train label distribution.
+    Validation is drawn per HER2 level (stratified) in blocks of consecutive
+    IDs. block_size=1 gives a plain stratified random split, which is what BCI
+    needs: its IDs are shuffled, so consecutive IDs do not share a slide.
     """
     df = df.copy()
     df["split"] = df["official_split"]

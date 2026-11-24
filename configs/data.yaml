@@ -9,11 +9,14 @@ paths:
 split:
   # BCI only ships train/test. A validation subset is carved out of train for
   # model selection and classifier calibration; test is never touched.
-  # BCI filenames carry no patient/WSI ID. Consecutive IDs come from the same
-  # WSI more often than random ones, so validation is made of contiguous ID
-  # blocks (a proxy for slide-level grouping), stratified by HER2 level.
+  # BCI filenames carry no patient/WSI ID, and IDs are shuffled (HER2 level
+  # changes between consecutive IDs about as often as at random), so no
+  # slide-level grouping is possible. Validation is a stratified random 10%
+  # of train (block size 1). Patches of one slide can therefore sit in both
+  # train and val: val scores are optimistic. Same caveat for the official
+  # test split, which we cannot verify.
   val_fraction: 0.10
-  val_block_size: 50
+  val_block_size: 1
 
 patch:
   train_size: 512        # random crop from 1024x1024 at train time
@@ -28,7 +31,7 @@ augment:
   he_stain_jitter:
     enabled: true
     sigma_scale: 0.05    # multiplicative jitter on each HED channel
-    sigma_shift: 0.01    # additive jitter on each HED channel
+    sigma_shift: 0.002   # additive jitter; HED ODs here have median ~0.015, so keep this small
   he_brightness: 0.05
 
 normalize:

@@ -104,7 +104,8 @@ def test_alignment_recovers_known_shift():
 
 
 def test_tissue_mask():
-    img = np.full((10, 10, 3), 250, np.uint8)
-    img[:5] = (200, 100, 150)
+    # grey background as dark as real BCI slides (~0.68) must not count as tissue
+    img = np.full((100, 100, 3), 175, np.uint8)
+    img[:50] = (200, 100, 150)
     m = tissue_mask(img)
-    assert m[:5].all() and not m[5:].any()
+    assert m[:40].all() and not m[60:].any()

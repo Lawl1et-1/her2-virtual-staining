@@ -37,7 +37,7 @@ def pair_alignment(he: np.ndarray, ihc: np.ndarray, tile: int = 256, blur: float
     """Per-tile alignment stats for one pair (uint8 RGB arrays of same shape)."""
     h_he = gaussian_filter(haematoxylin(he), blur)
     h_ihc = gaussian_filter(haematoxylin(ihc), blur)
-    mask = tissue_mask(he) & tissue_mask(ihc)
+    mask = tissue_mask(he)  # IHC counterstain is too pale for a saturation mask
     out = []
     H, W = h_he.shape
     for y in range(0, H - tile + 1, tile):
@@ -62,3 +62,15 @@ def pair_alignment(he: np.ndarray, ihc: np.ndarray, tile: int = 256, blur: float
                 }
             )
     return out
+
+
+def multiscale_ncc(he: np.ndarray, ihc: np.ndarray, sigmas=(2, 8, 32), down: int = 4) -> dict:
+    """Whole-image NCC of the haematoxylin channels after Gaussian blur.
+
+    sigmas are in full-resolution pixels. Small sigma = nuclear scale,
+    large sigma = tissue-layout scale. Compare against mismatched pairs to
+    know what "no correspondence" looks like.
+    """
+    a = haematoxylin(he)[::down, ::down]
+    b = haematoxylin(ihc)[::down, ::down]
+    return {f"ncc_s{s}": ncc(gaussian_filter(a, s / down), gaussian_filter(b, s / down)) for s in sigmas}

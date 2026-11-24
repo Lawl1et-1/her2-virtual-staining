@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
-from her2vs.data.alignment import pair_alignment
+from her2vs.data.alignment import multiscale_ncc, pair_alignment
 from her2vs.data.bci import HER2_LEVELS
 from her2vs.data.dataset import load_rgb
 from her2vs.data.stain import dab, tissue_mask
@@ -79,7 +79,7 @@ def main() -> None:
     for _, row in tqdm(sample.iterrows(), total=len(sample), desc="alignment", mininterval=10):
         he = load_rgb(root / row["he_path"])
         ihc = load_rgb(root / row["ihc_path"])
-        m = tissue_mask(ihc)
+        m = tissue_mask(he)  # H&E mask; IHC counterstain is too pale for it
         d = dab(ihc)
         dab_rows.append({"her2": row["her2"], "split": row["split"], "dab_mean": float(d[m].mean()) if m.any() else np.nan,
                          "tissue_frac": float(m.mean())})
@@ -87,6 +87,33 @@ def main() -> None:
             t.update(name=row["name"], split=row["split"], her2=row["her2"])
             align_rows.append(t)
     dab_df = pd.DataFrame(dab_rows)
+
+    # 5. Multi-scale correspondence: matched pairs vs a mismatched control
+    # (H&E of one pair against the IHC of another random pair).
+    ms_rows = []
+    names = sample.reset_index(drop=True)
+    perm = np.random.default_rng(cfg["seed"] + 1).permutation(len(names))
+    for i, row in tqdm(names.iterrows(), total=len(names), desc="multiscale", mininterval=10):
+        he = load_rgb(root / row["he_path"])
+        ihc = load_rgb(root / row["ihc_path"])
+        other = load_rgb(root / names.iloc[perm[i] if perm[i] != i else (i + 1) % len(names)]["ihc_path"])
+        ms_rows.append({"kind": "matched", **multiscale_ncc(he, ihc)})
+        ms_rows.append({"kind": "mismatched", **multiscale_ncc(he, other)})
+    ms = pd.DataFrame(ms_rows)
+    ms.to_csv(fig_dir / "multiscale_ncc.csv", index=False)
+    summary["multiscale_ncc_median"] = ms.groupby("kind").median().round(3).to_dict(orient="index")
+    cols = [c for c in ms.columns if c.startswith("ncc_s")]
+    fig, axes = plt.subplots(1, len(cols), figsize=(4 * len(cols), 3.2), sharey=True)
+    for ax, c in zip(axes, cols):
+        for kind in ("mismatched", "matched"):
+            ax.hist(ms.loc[ms.kind == kind, c], bins=40, alpha=0.6, label=kind)
+        ax.set_title(f"blur sigma {c[5:]} px")
+        ax.set_xlabel("NCC haematoxylin H&E vs IHC")
+    axes[0].legend()
+    plt.tight_layout()
+    plt.savefig(fig_dir / "multiscale_correspondence.png", dpi=150)
+    plt.close()
+    print("multiscale NCC medians:", summary["multiscale_ncc_median"])
     al = pd.DataFrame(align_rows)
     al.to_csv(fig_dir / "alignment_tiles.csv", index=False)
 
