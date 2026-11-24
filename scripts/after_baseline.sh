@@ -25,6 +25,9 @@ echo "baseline inference: tile=$TILE (lower val block DAB error)"
 [ -f results/pyramidp2p/summary_test.json ] || \
   $PY -m her2vs.evaluate_translation --ckpt "$CK" --name pyramidp2p --split test --tile $TILE
 
+# 2b. pre-collapse checkpoint (the discriminator overpowered the generator from ~epoch 32; reported for comparison)
+[ -f results/pyramidp2p_ep30/summary_test.json ] ||   $PY -m her2vs.evaluate_translation --ckpt checkpoints/pyramidp2p_local_seed42/G_epoch030.pt --name pyramidp2p_ep30 --split test --tile $TILE
+
 # 3. HER2 classifier on real IHC (Phase 4), then its score on real test IHC and on baseline outputs
 [ -f checkpoints/her2_classifier/best.pt ] && grep -q temperature <($PY -c "import torch;print(list(torch.load('checkpoints/her2_classifier/best.pt',weights_only=False)))") || \
   $PY -m her2vs.classifier train --config configs/classifier.yaml
@@ -38,5 +41,5 @@ echo "baseline inference: tile=$TILE (lower val block DAB error)"
 [ -f results/precomputed/pyramidp2p/test_uncertainty/meta.json ] ||   $PY -m her2vs.uncertainty --ckpt "$CK" --name pyramidp2p --split test --tta 0 1 2 3 4 5 6 7 --mc-samples 1 --tile $TILE
 [ -f results/pyramidp2p/uncertainty_test/summary.json ] ||   $PY -m her2vs.eval.uncertainty_analysis --name pyramidp2p --split test
 [ -f results/classifier/report_pyramidp2p_test.json ] ||   $PY -m her2vs.classifier report --gen pyramidp2p --split test
-$PY scripts/make_figures.py --names pyramidp2p
+$PY scripts/make_figures.py --names pyramidp2p pyramidp2p_ep30
 echo "after_baseline: all done"
