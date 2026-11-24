@@ -108,11 +108,12 @@ def save_samples(G, val_ds, device, path: Path, amp: bool, n: int = 4) -> None:
     for i in range(min(n, len(val_ds))):
         item = val_ds[i]
         he = item["he"][None].to(device)
-        # sample on the 512 centre crop to keep files small
-        he = he[..., 256:768, 256:768]
+        # sample on the centre crop (half the side) to keep files small
+        H = he.shape[-1]; a, b = H // 4, 3 * H // 4
+        he = he[..., a:b, a:b]
         with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
             fake = G(he)[0].float()
-        rows.append(np.concatenate([to_image(he[0]), to_image(fake), to_image(item["ihc"][:, 256:768, 256:768])], 1))
+        rows.append(np.concatenate([to_image(he[0]), to_image(fake), to_image(item["ihc"][:, a:b, a:b])], 1))
     Image.fromarray(np.concatenate(rows, 0)).resize((768, 256 * len(rows))).save(path, quality=85)
     G.train()
 

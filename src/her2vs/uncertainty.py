@@ -34,7 +34,7 @@ from tqdm import tqdm
 
 from her2vs.data.dataset import PairedBCIDataset, to_image
 from her2vs.data.stain import dab
-from her2vs.eval.metrics import block_reduce_mean
+from her2vs.eval.metrics import block_reduce_mean, scaled
 from her2vs.inference import predict_tiled
 from her2vs.train_pix2pix import build_generator, use_amp
 from her2vs.utils import PROJECT_ROOT, deep_update, load_config, resolve
@@ -98,12 +98,15 @@ def uncertainty_maps(samples: torch.Tensor) -> dict:
     rgb = np.stack(imgs).astype(np.float32) / 255.0
     unc_dab = dabs.std(0)
     unc_rgb = rgb.std(0).mean(-1)
+    H = unc_dab.shape[0]
+    p = max(1, H // 256)              # 256x256 maps whatever the input size
+    blk = max(1, round(scaled(64, H)))  # same physical block as the DAB error (16x16 grid)
     return {
-        "unc_dab_256": block_reduce_mean(unc_dab, 4).astype(np.float16),
-        "unc_rgb_256": block_reduce_mean(unc_rgb, 4).astype(np.float16),
-        "unc_dab_block": block_reduce_mean(unc_dab, 64).astype(np.float32),
-        "unc_rgb_block": block_reduce_mean(unc_rgb, 64).astype(np.float32),
-        "mean_dab_256": block_reduce_mean(dabs.mean(0), 4).astype(np.float16),
+        "unc_dab_256": block_reduce_mean(unc_dab, p).astype(np.float16),
+        "unc_rgb_256": block_reduce_mean(unc_rgb, p).astype(np.float16),
+        "unc_dab_block": block_reduce_mean(unc_dab, blk).astype(np.float32),
+        "unc_rgb_block": block_reduce_mean(unc_rgb, blk).astype(np.float32),
+        "mean_dab_256": block_reduce_mean(dabs.mean(0), p).astype(np.float16),
     }
 
 

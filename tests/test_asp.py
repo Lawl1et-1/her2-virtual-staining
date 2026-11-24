@@ -70,7 +70,8 @@ def test_mc_dropout_sampling_and_maps():
     assert s.std(0).mean() > 0  # dropout makes samples differ
     assert not any(m.training for m in G.modules())  # dropout switched off afterwards
     maps = uncertainty_maps(s)
-    assert maps["unc_dab_256"].shape == (32, 32) and maps["unc_dab_block"].shape == (2, 2)
+    # pooling follows physical size: 16x16 block grid for any full image, 256x256 map capped at the input size
+    assert maps["unc_dab_256"].shape == (128, 128) and maps["unc_dab_block"].shape == (16, 16)
     # no dropout and identity TTA only -> zero uncertainty
     G0 = small_G(dropout=0.0)
     s0 = sample_outputs([G0], he, tta=[0], mc_samples=4, amp=False)

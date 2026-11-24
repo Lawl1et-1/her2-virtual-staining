@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PY=${PY:-.venv/Scripts/python}
-CK=${1:-checkpoints/pyramidp2p_local_seed42/G_epoch040.pt}
+CK=${1:-checkpoints/pyramidp2p_local_seed42/G_final.pt}
 
 # 1. inference mode for the baseline, chosen on VAL (never on test)
 for T in 0 256; do

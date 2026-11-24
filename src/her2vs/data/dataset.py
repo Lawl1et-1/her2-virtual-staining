@@ -22,6 +22,12 @@ from .stain import hed_jitter, tissue_mask
 
 
 def load_rgb(path: str | Path) -> np.ndarray:
+    """Load an RGB image. If `path` (from the index, .png) does not exist, the
+    .jpg with the same stem is used: that is the light copy made by
+    data/make_light_copy.py, so one index serves both copies."""
+    path = Path(path)
+    if not path.exists() and path.suffix.lower() == ".png" and path.with_suffix(".jpg").exists():
+        path = path.with_suffix(".jpg")
     with Image.open(path) as im:
         return np.asarray(im.convert("RGB"))
 

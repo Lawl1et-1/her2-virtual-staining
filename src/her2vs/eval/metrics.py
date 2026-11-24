@@ -26,6 +26,15 @@ def ssim(fake: np.ndarray, real: np.ndarray) -> float:
     return float(structural_similarity(real, fake, channel_axis=-1, data_range=255))
 
 
+REF_SIZE = 1024  # BCI native size (~0.46 um/px). Block sizes and blurs are defined at this size.
+
+
+def scaled(v: float, size: int) -> float:
+    """Convert a length given in native 1024-px BCI pixels to pixels of an image of side `size`
+    (e.g. the 512 px light copy), so metrics keep the same physical scale."""
+    return v * size / REF_SIZE
+
+
 def block_reduce_mean(x: np.ndarray, block: int) -> np.ndarray:
     h, w = (x.shape[0] // block) * block, (x.shape[1] // block) * block
     return x[:h, :w].reshape(h // block, block, w // block, block).mean(axis=(1, 3))
@@ -35,13 +44,18 @@ def dab_maps(fake: np.ndarray, real: np.ndarray, blur: float = 4.0) -> tuple[np.
     return gaussian_filter(dab(fake), blur), gaussian_filter(dab(real), blur)
 
 
-def block_dab_error(fake: np.ndarray, real: np.ndarray, he: np.ndarray, block: int = 64, blur: float = 4.0,
-                    min_tissue: float = 0.5) -> dict:
+def block_dab_error(fake: np.ndarray, real: np.ndarray, he: np.ndarray, block: int | None = None,
+                    blur: float | None = None, min_tissue: float = 0.5) -> dict:
     """Per-block DAB error on tissue blocks (tissue from the H&E input).
+
+    Defaults: 64 px blocks and blur 4 at 1024 px, scaled with the image size
+    (32 px / 2 on the 512 px copy), so the grid is always 16x16 for full images.
 
     Returns the block error grid (NaN on non-tissue blocks), its mean, and the
     image-level mean DAB of fake and real (a proxy for overall HER2 intensity).
     """
+    block = block or max(1, round(scaled(64, fake.shape[0])))
+    blur = blur if blur is not None else scaled(4.0, fake.shape[0])
     df, dr = dab_maps(fake, real, blur)
     tissue = block_reduce_mean(tissue_mask(he).astype(np.float32), block) >= min_tissue
     err = block_reduce_mean(np.abs(df - dr), block)

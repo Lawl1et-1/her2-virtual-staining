@@ -109,3 +109,25 @@ def test_tissue_mask():
     img[:50] = (200, 100, 150)
     m = tissue_mask(img)
     assert m[:40].all() and not m[60:].any()
+
+
+def test_light_copy_fallback_and_scaled_metrics(tmp_path):
+    """The .png index works on the .jpg light copy, and metrics keep the same physical scale at 512 px."""
+    from PIL import Image
+    from her2vs.data.alignment import multiscale_ncc
+    from her2vs.data.dataset import load_rgb
+    from her2vs.eval.metrics import block_dab_error
+    rng = np.random.default_rng(0)
+    img = (rng.random((64, 64, 3)) * 255).astype(np.uint8)
+    Image.fromarray(img).save(tmp_path / "a.jpg", quality=95, subsampling=0)
+    assert load_rgb(tmp_path / "a.png").shape == (64, 64, 3)
+    # a smooth synthetic pair: the 512 version is the 1024 version downsampled by 2
+    yy, xx = np.mgrid[0:1024, 0:1024]
+    he = np.stack([150 + 60 * np.sin(xx / 90.0), 90 + 40 * np.cos(yy / 70.0), 170 + 0 * xx], -1).astype(np.uint8)
+    ihc = np.roll(he, 8, axis=1)
+    he5, ihc5 = he[::2, ::2], ihc[::2, ::2]
+    full, half = block_dab_error(ihc, he, he), block_dab_error(ihc5, he5, he5)
+    assert full["block_err"].shape == half["block_err"].shape == (16, 16)
+    n_full, n_half = multiscale_ncc(he, ihc), multiscale_ncc(he5, ihc5)
+    for k in n_full:
+        assert abs(n_full[k] - n_half[k]) < 0.05, (k, n_full[k], n_half[k])

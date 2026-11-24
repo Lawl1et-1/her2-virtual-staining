@@ -64,13 +64,17 @@ def pair_alignment(he: np.ndarray, ihc: np.ndarray, tile: int = 256, blur: float
     return out
 
 
-def multiscale_ncc(he: np.ndarray, ihc: np.ndarray, sigmas=(2, 8, 32), down: int = 4) -> dict:
+def multiscale_ncc(he: np.ndarray, ihc: np.ndarray, sigmas=(2, 8, 32), down: int | None = None) -> dict:
     """Whole-image NCC of the haematoxylin channels after Gaussian blur.
 
     sigmas are in full-resolution pixels. Small sigma = nuclear scale,
     large sigma = tissue-layout scale. Compare against mismatched pairs to
     know what "no correspondence" looks like.
+    sigmas are given in native 1024-px BCI pixels and scaled for smaller
+    images (512 px light copy), so the Phase 1 thresholds still apply.
     """
+    f = he.shape[0] / 1024
+    down = down or max(1, round(4 * f))
     a = haematoxylin(he)[::down, ::down]
     b = haematoxylin(ihc)[::down, ::down]
-    return {f"ncc_s{s}": ncc(gaussian_filter(a, s / down), gaussian_filter(b, s / down)) for s in sigmas}
+    return {f"ncc_s{s}": ncc(gaussian_filter(a, s * f / down), gaussian_filter(b, s * f / down)) for s in sigmas}
