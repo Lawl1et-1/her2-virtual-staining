@@ -56,8 +56,8 @@ def build_index(root: str | Path) -> pd.DataFrame:
                     "official_split": split,
                     "her2": info["her2"],
                     "label": LEVEL_TO_INT[info["her2"]],
-                    "he_path": str(he[name].relative_to(root)),
-                    "ihc_path": str(ihc[name].relative_to(root)),
+                    "he_path": he[name].relative_to(root).as_posix(),
+                    "ihc_path": ihc[name].relative_to(root).as_posix(),
                 }
             )
     return pd.DataFrame(rows)

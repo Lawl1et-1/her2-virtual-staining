@@ -3,7 +3,7 @@ seed: 42
 
 paths:
   raw_root: data/raw/BCI_dataset      # unzipped BCI folder (HE/{train,test}, IHC/{train,test})
-  index_csv: data/processed/bci_index.csv
+  index_csv: data/splits/bci_index.csv   # committed so every machine uses identical splits
   figures: results/phase1
 
 split:

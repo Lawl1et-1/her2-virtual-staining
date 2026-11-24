@@ -12,3 +12,4 @@ matplotlib
 tqdm
 gdown
 pytest
+torchmetrics[image]
