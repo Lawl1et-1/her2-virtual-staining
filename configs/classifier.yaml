@@ -1,0 +1,24 @@
+# Phase 4: HER2 score classifier, trained on REAL IHC only, then applied to generated IHC.
+# Labels are slide-level (BCI), so even on real IHC the achievable accuracy is limited.
+seed: 42
+data_config: configs/data.yaml
+run_name: her2_classifier
+output_root: checkpoints
+
+model:
+  arch: resnet18            # torchvision, ImageNet weights
+  pretrained: true
+  input_size: 512           # 1024 images resized by 2 (membrane staining still visible)
+
+train:
+  epochs: 12
+  batch_size: 16
+  lr: 0.0003
+  weight_decay: 0.0001
+  num_workers: 4
+  class_weight_power: 0.5   # weights = (1/freq)^p, HER2 0 is only ~4% of the data
+  color_jitter: [0.15, 0.15, 0.15, 0.02]   # brightness, contrast, saturation, hue: robustness to generator colour shifts
+  amp: auto
+
+eval:
+  tta: [0, 4]               # identity + flip, softmax averaged
