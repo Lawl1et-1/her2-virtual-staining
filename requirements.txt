@@ -13,3 +13,4 @@ tqdm
 gdown
 pytest
 torchmetrics[image]
+streamlit
