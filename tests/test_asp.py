@@ -1,0 +1,79 @@
+"""ASP model, loss and uncertainty tests (CPU, small inputs)."""
+import numpy as np
+import pytest
+import torch
+
+from her2vs.models.asp import (GaussPyramidL1, PatchNCELoss, PatchSampleF, UnconditionalD, asp_weight_p, encode,
+                               feature_channels, nce_layer_ids, nce_loss)
+from her2vs.models.networks import ResnetGenerator
+from her2vs.uncertainty import sample_outputs, set_mc_dropout, tta_apply, tta_invert, uncertainty_maps
+
+
+def small_G(dropout=0.5):
+    return ResnetGenerator(ngf=8, n_blocks=6, dropout=dropout)
+
+
+def test_layer_taps_match_authors_layout():
+    G = small_G()
+    ids = nce_layer_ids(G)
+    assert len(ids) == 5 and ids[0] == 0 and ids == sorted(ids)
+    chans = feature_channels(G, ids, "cpu")
+    assert chans == [3, 16, 32, 32, 32]  # RGB, down1, down2, block1, block5 (ngf=8)
+    feats = encode(G, torch.zeros(1, 3, 64, 64), ids)
+    assert [f.shape[-1] for f in feats] == [70, 32, 16, 16, 16]  # first tap is the reflection-padded input
+
+
+def test_asp_schedule_matches_authors():
+    # authors' launcher: 30 + 10 epochs -> p = 1 up to epoch 31, then 4 - 4t
+    assert asp_weight_p(1, 30, 10) == 1.0
+    assert asp_weight_p(31, 30, 10) == 1.0
+    assert asp_weight_p(32, 30, 10) == pytest.approx(0.9)
+    assert asp_weight_p(40, 30, 10) == pytest.approx(0.1)
+
+
+def test_patchnce_prefers_correct_positives():
+    crit = PatchNCELoss(0.07)
+    k = torch.nn.functional.normalize(torch.randn(2, 64, 16), dim=-1)
+    good = crit(k.clone(), k)
+    bad = crit(k[:, torch.randperm(64)], k)
+    assert good < bad
+    # adaptive weights keep the loss finite and change it
+    assert torch.isfinite(crit(k.clone(), k, p_uniform=0.1))
+
+
+def test_full_asp_objective_backward():
+    G = small_G()
+    ids = nce_layer_ids(G)
+    Fnet = PatchSampleF(feature_channels(G, ids, "cpu"), nc=32)
+    D = UnconditionalD(ndf=8, n_layers=3)
+    he, real = torch.rand(2, 3, 64, 64) * 2 - 1, torch.rand(2, 3, 64, 64) * 2 - 1
+    fake = G(he)
+    crit = PatchNCELoss()
+    loss = (D(fake).mean() + nce_loss(G, Fnet, crit, he, fake, ids, 32)
+            + nce_loss(G, Fnet, crit, real, fake, ids, 32, 0.5) + GaussPyramidL1()(fake, real))
+    loss.backward()
+    assert all(p.grad is not None for p in Fnet.parameters())
+    assert G.model[1].weight.grad is not None
+
+
+def test_tta_roundtrip():
+    x = torch.randn(1, 3, 8, 8)
+    for k in range(8):
+        assert torch.equal(tta_invert(tta_apply(x, k), k), x)
+
+
+def test_mc_dropout_sampling_and_maps():
+    G = small_G(dropout=0.5)
+    he = torch.rand(1, 3, 128, 128) * 2 - 1
+    s = sample_outputs([G], he, tta=[0, 4], mc_samples=3, amp=False)
+    assert s.shape == (6, 3, 128, 128)
+    assert s.std(0).mean() > 0  # dropout makes samples differ
+    assert not any(m.training for m in G.modules())  # dropout switched off afterwards
+    maps = uncertainty_maps(s)
+    assert maps["unc_dab_256"].shape == (32, 32) and maps["unc_dab_block"].shape == (2, 2)
+    # no dropout and identity TTA only -> zero uncertainty
+    G0 = small_G(dropout=0.0)
+    s0 = sample_outputs([G0], he, tta=[0], mc_samples=4, amp=False)
+    assert s0.shape[0] == 1
+    assert set_mc_dropout(G0, True) == 0
+    assert np.allclose(uncertainty_maps(torch.cat([s0, s0])) ["unc_rgb_block"], 0)

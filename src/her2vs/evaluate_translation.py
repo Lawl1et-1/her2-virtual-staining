@@ -16,6 +16,7 @@ pixel metric is driven by misalignment rather than by translation quality.
 from __future__ import annotations
 
 import argparse
+import os
 import json
 from pathlib import Path
 
@@ -75,8 +76,10 @@ def main() -> None:
     ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
     cfg = ck["config"]
     dcfg = deep_update(load_config(cfg["data_config"]), cfg.get("data_overrides"))
+    if os.environ.get("HER2VS_RAW_ROOT"):  # Kaggle/Colab dataset location wins over the config
+        dcfg["paths"]["raw_root"] = os.environ["HER2VS_RAW_ROOT"]
     seed_everything(cfg["seed"])
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = torch.device(os.environ.get("HER2VS_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu"))
     amp = use_amp(cfg["train"].get("amp", "auto"), device)
     G = build_generator(cfg["model"]).to(device).eval()
     G.load_state_dict(ck["G"])

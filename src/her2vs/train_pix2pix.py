@@ -40,6 +40,15 @@ def build_generator(mcfg: dict) -> ResnetGenerator:
     return ResnetGenerator(ngf=mcfg["ngf"], n_blocks=mcfg["n_blocks"], dropout=mcfg["dropout"])
 
 
+def eta_h(spi: float, epoch: int, it: int, n_batches: int, epochs: int | None = None) -> float:
+    """Hours left at the current speed (validation passes not included)."""
+    epochs = epochs if epochs is not None else ETA_EPOCHS[0]
+    return spi * ((epochs - epoch) * n_batches - (it + 1)) / 3600
+
+
+ETA_EPOCHS = [0]
+
+
 def use_amp(setting, device: torch.device) -> bool:
     """'auto' enables fp16 only on GPUs with tensor cores (T4, P100 excluded).
 
@@ -122,9 +131,10 @@ def main() -> None:
     if os.environ.get("HER2VS_RAW_ROOT"):
         dcfg["paths"]["raw_root"] = os.environ["HER2VS_RAW_ROOT"]
     tcfg, mcfg, lcfg = cfg["train"], cfg["model"], cfg["loss"]
+    ETA_EPOCHS[0] = tcfg["epochs"]
     seed_everything(cfg["seed"])
     torch.backends.cudnn.benchmark = True
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = torch.device(os.environ.get("HER2VS_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu"))
     amp = use_amp(tcfg["amp"], device)
     print(f"device {device} ({torch.cuda.get_device_name() if device.type == 'cuda' else 'cpu'}), amp={amp}")
 
@@ -215,7 +225,7 @@ def main() -> None:
                     logger.writerow([step, epoch, optG.param_groups[0]["lr"], float(loss_D), float(loss_gan), float(loss_pyr), round(spi, 4)])
                     log_f.flush()
                     print(f"ep {epoch} it {it + 1}/{n_batches} step {step} D {float(loss_D):.3f} "
-                          f"G_gan {float(loss_gan):.3f} G_pyr {float(loss_pyr):.4f} {spi:.3f}s/it", flush=True)
+                          f"G_gan {float(loss_gan):.3f} G_pyr {float(loss_pyr):.4f} {spi:.3f}s/it ETA {eta_h(spi, epoch, it, n_batches):.1f} h", flush=True)
                 if step % tcfg["sample_every"] == 0:
                     save_samples(G, val_ds, device, run_dir / "samples" / f"step{step:07d}.jpg", amp)
                 if step % tcfg["ckpt_every"] == 0:
