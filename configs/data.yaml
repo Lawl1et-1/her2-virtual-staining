@@ -1,0 +1,36 @@
+# Data pipeline configuration (Phase 1)
+seed: 42
+
+paths:
+  raw_root: data/raw/BCI_dataset      # unzipped BCI folder (HE/{train,test}, IHC/{train,test})
+  index_csv: data/processed/bci_index.csv
+  figures: results/phase1
+
+split:
+  # BCI only ships train/test. A validation subset is carved out of train for
+  # model selection and classifier calibration; test is never touched.
+  # BCI filenames carry no patient/WSI ID. Consecutive IDs come from the same
+  # WSI more often than random ones, so validation is made of contiguous ID
+  # blocks (a proxy for slide-level grouping), stratified by HER2 level.
+  val_fraction: 0.10
+  val_block_size: 50
+
+patch:
+  train_size: 512        # random crop from 1024x1024 at train time
+  eval_size: 1024        # full image at evaluation (generators are fully convolutional)
+  min_tissue_fraction: 0.5
+  max_crop_tries: 10
+
+augment:
+  dihedral: true         # 8 flips/rotations, applied identically to H&E and IHC
+  # Colour jitter on the INPUT (H&E) only. Never on the IHC target:
+  # DAB intensity is the signal that defines the HER2 score.
+  he_stain_jitter:
+    enabled: true
+    sigma_scale: 0.05    # multiplicative jitter on each HED channel
+    sigma_shift: 0.01    # additive jitter on each HED channel
+  he_brightness: 0.05
+
+normalize:
+  mean: [0.5, 0.5, 0.5]  # maps [0,1] to [-1,1], standard for GAN generators
+  std: [0.5, 0.5, 0.5]

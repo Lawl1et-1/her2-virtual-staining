@@ -1,0 +1,14 @@
+# PyTorch: install the build matching your CUDA first (Kaggle/Colab already have it)
+torch>=2.1
+torchvision>=0.16
+numpy
+pillow
+pyyaml
+pandas
+scipy
+scikit-image
+scikit-learn
+matplotlib
+tqdm
+gdown
+pytest
