@@ -1,0 +1,50 @@
+# Data (never committed)
+data/raw/
+data/processed/
+data/patches/
+*.zip
+*.tar
+*.tar.gz
+*.h5
+*.hdf5
+*.npy
+*.npz
+
+# Model weights and training outputs
+checkpoints/
+runs/
+wandb/
+lightning_logs/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+
+# Large precomputed results (small figures and metrics in results/ are kept)
+results/precomputed/
+results/**/*.tif
+results/**/*.tiff
+
+# Secrets
+.env
+.env.*
+*.key
+*secret*
+*token*
+kaggle.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
