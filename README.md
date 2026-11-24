@@ -1,0 +1,86 @@
+# Virtual staining from H&E to HER2 IHC, with an uncertainty map
+
+> **Research prototype, not a diagnostic tool.** Nothing here is clinically validated. A generated IHC image is a model's guess from H&E; HER2 status needs a real IHC/ISH test.
+
+The project trains a model that turns an H&E image of breast cancer tissue into a HER2 immunohistochemistry (IHC) image. It adds a map of where that model is unsure, and then tests whether the map actually points at the model's errors.
+
+## What is in the repository
+
+| Part | Where | Status |
+|---|---|---|
+| Data index, splits, exploration (Phase 1) | `data/`, `src/her2vs/data/`, `PHASE1_REPORT.md` | done |
+| Baseline: Pyramid Pix2Pix (Phase 2) | `src/her2vs/train_pix2pix.py`, `configs/pyramidp2p*.yaml` | trained locally to epoch 40, evaluation pending |
+| Main model: ASP + dropout (Phase 3) | `src/her2vs/train_asp.py`, `src/her2vs/models/asp.py`, `notebooks/03_train_asp.ipynb` | code ready, Kaggle training pending |
+| Uncertainty: MC Dropout x test-time flips, optional 3-model ensemble | `src/her2vs/uncertainty.py` | code ready |
+| Does uncertainty flag errors? (Phase 3) | `src/her2vs/eval/uncertainty_analysis.py` | code ready, results pending |
+| HER2 score from the generated image (Phase 4) | `src/her2vs/classifier.py`, `configs/classifier.yaml` | code ready, results pending |
+| Demo (Phase 5) | `app/app.py` | runs on precomputed results |
+
+Results will be added to this README only once they have been measured, including the ones that turn out negative.
+
+## Data
+
+[BCI dataset](https://github.com/bupt-ai-cz/BCI) (Liu et al., *BCI: Breast Cancer Immunohistochemical Image Generation through Pyramid Pix2pix*, CVPR Workshops 2022):
+- 4,873 H&E/IHC pairs at 1024x1024, with slide-level HER2 labels 0 / 1+ / 2+ / 3+;
+- non-commercial use only, and you must cite the paper;
+- the data is not included in this repository.
+
+Put the extracted dataset at `data/raw/BCI_dataset/{HE,IHC}/{train,test}/`. To use another location, set `paths.raw_root` in `configs/data.yaml` or the `HER2VS_RAW_ROOT` environment variable. The train/val/test split is committed in `data/splits/bci_index.csv`.
+
+Two facts limit everything that follows (see `PHASE1_REPORT.md`):
+1. **The two images of a pair don't line up cell by cell.** H&E and IHC come from adjacent tissue sections. They are registered at slide level only. For about 60% of pairs, the coarse tissue correspondence is no better than for a random pair. So every pixel metric is computed against an image that doesn't line up exactly, and each result is also given for a "well-corresponding" subset.
+2. **HER2 labels are per slide, not per image.** One 1024 px field may not show its slide's score.
+
+## Setup
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\pip install -e .
+.venv\Scripts\python -m pytest -q
+```
+
+Seeds are fixed and every setting lives in `configs/*.yaml`. All trainers resume from `checkpoints/<run>/latest.pt` when you rerun the same command.
+
+## How to reproduce
+
+```powershell
+# Phase 1: index and exploration
+python data/prepare_index.py
+python data/explore.py
+
+# Phase 2: baseline (local GTX 1660 Ti, FP32, 256 crops), then evaluation
+python -m her2vs.train_pix2pix --config configs/pyramidp2p_local.yaml
+bash scripts/after_baseline.sh    # picks full-image vs tiled inference on VAL, evaluates on test, trains the HER2 classifier
+
+# Phase 3: ASP on Kaggle (T4): run notebooks/03_train_asp.ipynb, download asp_results.zip,
+# extract it into the repo root, then:
+python -m her2vs.eval.uncertainty_analysis --name asp --split test
+
+# Phase 4: HER2 score on generated images
+python -m her2vs.classifier predict --ckpt checkpoints/her2_classifier/best.pt --split test --source asp
+python -m her2vs.classifier report --gen asp --split test
+
+# Phase 5: demo
+streamlit run app/app.py
+```
+
+## How the evaluation is set up to avoid fooling ourselves
+
+- **Distribution metrics are the headline.** KID is the primary metric and FID secondary; PSNR/SSIM are reported only for comparison with the literature, because the target image doesn't line up with the input.
+- **HER2 signal is measured directly.** The HER2 metric is the error in the DAB (brown) channel, computed per 64 px tissue block after colour deconvolution.
+- **A control for what "good" means.** Every metric is also computed for a real IHC image of another pair with the same HER2 level. A model that scores no better than this control is not using the specific tissue.
+- **Uncertainty is checked against three references:**
+  - an oracle, which drops the true largest errors first;
+  - a random ordering;
+  - the predicted brown intensity itself, which asks whether the map adds anything beyond "brown areas are risky".
+
+  Correlations are also measured within each image and come with bootstrap confidence intervals over images.
+- **The HER2 classifier is tested on both kinds of image.** It is trained on real IHC only and applied to both real and generated test images. That separates "the classifier can't read the label" from "the generated image lost the HER2 information".
+
+## Licences
+
+- **Code:** written for an academic project.
+- **ASP method:** follows Li et al., MICCAI 2023 (BSD-style licence); the code here is a re-implementation, not a copy.
+- **BCI data:** non-commercial use only.
