@@ -77,3 +77,12 @@ def test_mc_dropout_sampling_and_maps():
     assert s0.shape[0] == 1
     assert set_mc_dropout(G0, True) == 0
     assert np.allclose(uncertainty_maps(torch.cat([s0, s0])) ["unc_rgb_block"], 0)
+
+
+def test_tiled_inference_matches_full_for_pointwise_model():
+    from her2vs.inference import predict_tiled
+    G = torch.nn.Conv2d(3, 3, 1)  # pointwise: tiling must give exactly the full-image result
+    x = torch.randn(2, 3, 100, 100)
+    with torch.no_grad():
+        assert torch.allclose(predict_tiled(G, x, 32), G(x), atol=1e-5)
+        assert torch.allclose(predict_tiled(G, x, None), G(x))

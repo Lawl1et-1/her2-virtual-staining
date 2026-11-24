@@ -35,6 +35,7 @@ from tqdm import tqdm
 from her2vs.data.dataset import PairedBCIDataset, to_image
 from her2vs.data.stain import dab
 from her2vs.eval.metrics import block_reduce_mean
+from her2vs.inference import predict_tiled
 from her2vs.train_pix2pix import build_generator, use_amp
 from her2vs.utils import PROJECT_ROOT, deep_update, load_config, resolve
 
@@ -74,7 +75,8 @@ def load_generators(paths: list[str], device) -> tuple[list[nn.Module], dict]:
 
 
 @torch.no_grad()
-def sample_outputs(gens, he: torch.Tensor, tta: list[int], mc_samples: int, amp: bool, batch: int = 4) -> torch.Tensor:
+def sample_outputs(gens, he: torch.Tensor, tta: list[int], mc_samples: int, amp: bool, batch: int = 4,
+                   tile: int | None = None) -> torch.Tensor:
     """Returns S x 3 x H x W samples in [-1, 1] (float32, on CPU)."""
     outs = []
     for G in gens:
@@ -84,8 +86,7 @@ def sample_outputs(gens, he: torch.Tensor, tta: list[int], mc_samples: int, amp:
         for i in range(0, len(jobs), batch):
             ks = jobs[i : i + batch]
             x = torch.cat([tta_apply(he, k) for k in ks], 0)
-            with torch.autocast(device_type=he.device.type, dtype=torch.float16, enabled=amp):
-                y = G(x).float()
+            y = predict_tiled(G, x, tile, amp=amp)
             outs += [tta_invert(y[j : j + 1], k) for j, k in enumerate(ks)]
         set_mc_dropout(G, on=False)
     return torch.cat(outs, 0).cpu()
@@ -114,6 +115,7 @@ def main() -> None:
     ap.add_argument("--mc-samples", type=int, default=None)
     ap.add_argument("--tta", type=int, nargs="*", default=None, help="dihedral ids, e.g. 0 4")
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--tile", type=int, default=0, help="same meaning as in evaluate_translation; use the same value")
     args = ap.parse_args()
 
     device = torch.device(os.environ.get("HER2VS_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -131,12 +133,12 @@ def main() -> None:
 
     out_dir = PROJECT_ROOT / "results" / "precomputed" / args.name / f"{args.split}_uncertainty"
     out_dir.mkdir(parents=True, exist_ok=True)
-    meta = {"ckpts": args.ckpt, "mc_samples": mc, "tta": tta, "n_members": len(gens),
+    meta = {"ckpts": args.ckpt, "tile": args.tile, "mc_samples": mc, "tta": tta, "n_members": len(gens),
             "samples_per_image": len(gens) * len(tta) * (mc if mc > 1 else 1)}
     t0 = time.time()
     for i in tqdm(range(n), desc="uncertainty", mininterval=10):
         item = ds[i]
-        samples = sample_outputs(gens, item["he"][None].to(device), tta, mc, amp)
+        samples = sample_outputs(gens, item["he"][None].to(device), tta, mc, amp, tile=args.tile or None)
         np.savez_compressed(out_dir / (item["name"].rsplit(".", 1)[0] + ".npz"), **uncertainty_maps(samples))
     meta["sec_per_image"] = round((time.time() - t0) / max(n, 1), 3)
     with open(out_dir / "meta.json", "w") as f:

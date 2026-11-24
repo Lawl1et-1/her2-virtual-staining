@@ -33,6 +33,7 @@ from tqdm import tqdm
 from her2vs.data.alignment import multiscale_ncc
 from her2vs.data.dataset import PairedBCIDataset, load_rgb, to_image
 from her2vs.eval.metrics import DistributionMetrics, block_dab_error, psnr, ssim
+from her2vs.inference import predict_tiled
 from her2vs.train_pix2pix import build_generator, use_amp
 from her2vs.utils import PROJECT_ROOT, deep_update, load_config, resolve, seed_everything
 
@@ -71,6 +72,9 @@ def main() -> None:
     ap.add_argument("--split", default="test", choices=["val", "test"])
     ap.add_argument("--limit", type=int, default=None, help="debug: first N images")
     ap.add_argument("--no-fid", action="store_true")
+    ap.add_argument("--tile", type=int, default=0,
+                    help="0 = full-image inference; N = overlapping NxN tiles (e.g. the training crop size). "
+                         "Choose on the val split, then use the same value on test.")
     args = ap.parse_args()
 
     ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
@@ -109,8 +113,8 @@ def main() -> None:
     rows, fbuf, rbuf = [], [], []
     for i in tqdm(range(len(sub)), desc="eval", mininterval=10):
         item = ds[i]
-        with torch.no_grad(), torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
-            fake_t = G(item["he"][None].to(device))[0].float()
+        with torch.no_grad():
+            fake_t = predict_tiled(G, item["he"][None].to(device), args.tile or None, amp=amp)[0]
         fake, real, he = to_image(fake_t), to_image(item["ihc"]), to_image(item["he"])
         Image.fromarray(fake).save(out_img / item["name"])
         row = {"name": item["name"], "her2": sub.iloc[i]["her2"], **per_pair_metrics(fake, real, he)}
@@ -137,7 +141,7 @@ def main() -> None:
     ctrl_cols = [c for c in df.columns if c.startswith("ctrl_")]
     ctrl = df[ctrl_cols].rename(columns=lambda c: c[len("ctrl_"):]).dropna()
 
-    summary = {"n": len(df), "ckpt": str(args.ckpt), "epoch": ck.get("epoch"),
+    summary = {"n": len(df), "ckpt": str(args.ckpt), "epoch": ck.get("epoch"), "tile": args.tile,
                "model": summarise(df), "control_same_level_real_ihc": summarise(ctrl),
                "well_corresponding_threshold_ncc_s32": round(thr, 4), "n_well_corresponding": len(good),
                "model_well_corresponding": summarise(good) if len(good) > 2 else None,
