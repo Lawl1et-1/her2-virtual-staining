@@ -10,7 +10,7 @@ data_overrides:
   paths:
     raw_root: data/raw/BCI_dataset
   patch:
-    train_size: 256
+    train_size: 512                  # authors' setting; smaller train/test size gap for instance norm (measured on the baseline)
 
 model:
   ngf: 64
@@ -35,7 +35,7 @@ train:
   decay_from_epoch: 30
   lr: 0.0002
   betas: [0.5, 0.999]
-  batch_size: 4                      # 4 x 256^2 = same pixels per iteration as the authors' 1 x 512^2
+  batch_size: 1                      # authors' setting (1 x 512^2 per iteration)
   num_workers: 4
   amp: false                         # GTX 16xx: FP16 measured 4x slower here
   log_every: 50
