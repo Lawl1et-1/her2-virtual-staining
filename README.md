@@ -27,6 +27,12 @@ Results will be added to this README only once they have been measured, includin
 
 Put the extracted dataset at `data/raw/BCI_dataset/{HE,IHC}/{train,test}/`. To use another location, set `paths.raw_root` in `configs/data.yaml` or the `HER2VS_RAW_ROOT` environment variable. The train/val/test split is committed in `data/splits/bci_index.csv`.
 
+**Light copy for slow uploads (Plan B):** `python data/make_light_copy.py --size 512 --quality 95 --zip` writes `data/raw/BCI_light512/` and a zip. The copy has the same folder structure and file stems, as 512 px JPEGs with 4:4:4 chroma. The same index works on it, because `.png` paths fall back to the `.jpg` with the same stem.
+- **Magnification:** 512 px is half the native magnification.
+- **Same physical scale:** metric blocks, blur, alignment measures and uncertainty pooling all scale with image size, so numbers stay in the same physical units.
+- **Matching config:** use `configs/asp_kaggle_light.yaml` (256 crops, the same field of view as 512 crops at full size). The Kaggle notebook detects which copy is attached.
+- **Not comparable:** a model trained on the light copy is evaluated on the light copy, and its numbers are not directly comparable to full-size numbers in the literature.
+
 Two facts limit everything that follows (see `PHASE1_REPORT.md`):
 1. **The two images of a pair don't line up cell by cell.** H&E and IHC come from adjacent tissue sections. They are registered at slide level only. For about 60% of pairs, the coarse tissue correspondence is no better than for a random pair. So every pixel metric is computed against an image that doesn't line up exactly, and each result is also given for a "well-corresponding" subset.
 2. **HER2 labels are per slide, not per image.** One 1024 px field may not show its slide's score.

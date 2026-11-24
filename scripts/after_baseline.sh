@@ -38,4 +38,5 @@ echo "baseline inference: tile=$TILE (lower val block DAB error)"
 [ -f results/precomputed/pyramidp2p/test_uncertainty/meta.json ] ||   $PY -m her2vs.uncertainty --ckpt "$CK" --name pyramidp2p --split test --tta 0 1 2 3 4 5 6 7 --mc-samples 1 --tile $TILE
 [ -f results/pyramidp2p/uncertainty_test/summary.json ] ||   $PY -m her2vs.eval.uncertainty_analysis --name pyramidp2p --split test
 [ -f results/classifier/report_pyramidp2p_test.json ] ||   $PY -m her2vs.classifier report --gen pyramidp2p --split test
+$PY scripts/make_figures.py --names pyramidp2p
 echo "after_baseline: all done"
