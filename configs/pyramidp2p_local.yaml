@@ -1,0 +1,46 @@
+# Phase 2 baseline, LOCAL run: GTX 1660 Ti (6 GB), Windows, FP32.
+# Same model, losses and evaluation as configs/pyramidp2p.yaml (Kaggle variant);
+# differences: 256 px crops, batch 8, FP32, local paths, more epochs.
+seed: 42
+data_config: configs/data.yaml
+run_name: pyramidp2p_local_seed42
+output_root: checkpoints            # D:\rayanportfolio\her2-virtual-staining\checkpoints (git-ignored)
+
+data_overrides:
+  paths:
+    raw_root: data/raw/BCI_dataset  # local dataset folder (contains HE/ and IHC/)
+  patch:
+    train_size: 256                 # random 256 crops of the 1024 images (same magnification as test)
+
+model:
+  ngf: 64
+  n_blocks: 9
+  dropout: 0.0
+  ndf: 64
+  d_layers: 3
+
+loss:
+  gan_mode: vanilla
+  lambda_gan: 1.0
+  lambda_pyramid: 25.0
+  pyramid_scales: [0, 1, 2, 3]      # 256 -> 128 -> 64 -> 32
+
+train:
+  # A 256 crop covers 1/16 of an image, so one epoch shows less tissue than at
+  # 512. Set from the measured speed; see PHASE2 notes for the time estimate.
+  epochs: 100
+  decay_from_epoch: 50
+  lr: 0.0002
+  betas: [0.5, 0.999]
+  batch_size: 8                     # measured peak 4.3 GB at 256 px FP32 (bs 16 spills past 6 GB)
+  num_workers: 4
+  amp: false                        # GTX 16xx: FP16 measured 4x slower here, plus known NaN issues
+  log_every: 50
+  sample_every: 2000
+  ckpt_every: 250                   # ~every few minutes: Ctrl+C loses at most this many iterations
+  keep_every_epochs: 10
+  max_hours: 1000                   # no session limit locally; stop with Ctrl+C and rerun to resume
+
+eval:
+  every_epochs: 5
+  n_val_images: 64

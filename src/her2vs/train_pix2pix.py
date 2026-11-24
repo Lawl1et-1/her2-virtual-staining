@@ -33,7 +33,7 @@ from her2vs.data.dataset import PairedBCIDataset, to_image
 from her2vs.eval.metrics import block_dab_error, psnr, ssim
 from her2vs.models.losses import GANLoss, PyramidL1
 from her2vs.models.networks import PatchDiscriminator, ResnetGenerator, init_weights
-from her2vs.utils import load_config, resolve, seed_everything
+from her2vs.utils import deep_update, load_config, resolve, seed_everything
 
 
 def build_generator(mcfg: dict) -> ResnetGenerator:
@@ -53,6 +53,18 @@ def use_amp(setting, device: torch.device) -> bool:
     major, _ = torch.cuda.get_device_capability()
     name = torch.cuda.get_device_name()
     return major >= 7 and "GTX 16" not in name
+
+
+def check_finite(loss: torch.Tensor, which: str, step: int, amp: bool) -> None:
+    """Stop BEFORE a non-finite loss updates the weights; latest.pt stays the last good state.
+
+    With fp32 a NaN/inf loss means divergence. With AMP, GradScaler would skip
+    the step, but a NaN in the forward pass is still treated as a failure here.
+    """
+    if not torch.isfinite(loss):
+        raise FloatingPointError(
+            f"Non-finite {which} loss at step {step} (amp={amp}). Weights were not updated; "
+            "latest.pt is the last good checkpoint. " + ("Set amp: false." if amp else "Lower lr or check data."))
 
 
 def atomic_save(obj: dict, path: Path) -> None:
@@ -104,7 +116,11 @@ def main() -> None:
     args = ap.parse_args()
 
     cfg = load_config(args.config)
-    dcfg = load_config(cfg["data_config"])
+    # data_overrides lets a training config change e.g. the crop size or the
+    # dataset location without editing the shared data.yaml
+    dcfg = deep_update(load_config(cfg["data_config"]), cfg.get("data_overrides"))
+    if os.environ.get("HER2VS_RAW_ROOT"):
+        dcfg["paths"]["raw_root"] = os.environ["HER2VS_RAW_ROOT"]
     tcfg, mcfg, lcfg = cfg["train"], cfg["model"], cfg["loss"]
     seed_everything(cfg["seed"])
     torch.backends.cudnn.benchmark = True
@@ -153,77 +169,94 @@ def main() -> None:
     if log_path.stat().st_size == 0:
         logger.writerow(["step", "epoch", "lr", "loss_D", "loss_G_gan", "loss_G_pyr", "sec_per_iter"])
 
+    def train_loop() -> bool:
+        nonlocal step, best_val, pos
+        stop = False
+        for epoch in range(start_epoch, tcfg["epochs"]):
+            for opt in (optG, optD):
+                for g in opt.param_groups:
+                    g["lr"] = tcfg["lr"] * lr_factor(epoch, tcfg)
+            train_ds.set_epoch(epoch)
+            perm = np.random.default_rng([cfg["seed"], epoch]).permutation(len(train_ds))
+            n_batches = len(perm) // bs
+            skip = start_iter if epoch == start_epoch else 0
+            loader = DataLoader(Subset(train_ds, perm[skip * bs : n_batches * bs].tolist()), batch_size=bs, shuffle=False,
+                                num_workers=tcfg["num_workers"], pin_memory=True, drop_last=True,
+                                persistent_workers=False)
+            t_it = time.time()
+            for it, batch in enumerate(loader, start=skip):
+                he, real = batch["he"].to(device, non_blocking=True), batch["ihc"].to(device, non_blocking=True)
+                with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
+                    fake = G(he)
+                    # D step
+                    pred_real = D(torch.cat([he, real], 1))
+                    pred_fake = D(torch.cat([he, fake.detach()], 1))
+                    loss_D = 0.5 * (gan_loss(pred_real, True) + gan_loss(pred_fake, False))
+                check_finite(loss_D, "D", step, amp)
+                optD.zero_grad(set_to_none=True)
+                scaler.scale(loss_D).backward()
+                scaler.step(optD)
+                # G step
+                with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
+                    loss_gan = gan_loss(D(torch.cat([he, fake], 1)), True)
+                    loss_pyr, _ = pyr_loss(fake.float(), real.float())
+                    loss_G = lcfg["lambda_gan"] * loss_gan + lcfg["lambda_pyramid"] * loss_pyr
+                check_finite(loss_G, "G", step, amp)
+                optG.zero_grad(set_to_none=True)
+                scaler.scale(loss_G).backward()
+                scaler.step(optG)
+                scaler.update()
+                step += 1
+                pos = (epoch, it + 1)
+
+                if step % tcfg["log_every"] == 0:
+                    spi = (time.time() - t_it) / tcfg["log_every"]
+                    t_it = time.time()
+                    logger.writerow([step, epoch, optG.param_groups[0]["lr"], float(loss_D), float(loss_gan), float(loss_pyr), round(spi, 4)])
+                    log_f.flush()
+                    print(f"ep {epoch} it {it + 1}/{n_batches} step {step} D {float(loss_D):.3f} "
+                          f"G_gan {float(loss_gan):.3f} G_pyr {float(loss_pyr):.4f} {spi:.3f}s/it", flush=True)
+                if step % tcfg["sample_every"] == 0:
+                    save_samples(G, val_ds, device, run_dir / "samples" / f"step{step:07d}.jpg", amp)
+                if step % tcfg["ckpt_every"] == 0:
+                    checkpoint(epoch, it + 1)
+                hours = (time.time() - t0) / 3600
+                if hours > tcfg["max_hours"] or (args.max_iters and step >= args.max_iters):
+                    checkpoint(epoch, it + 1)
+                    print(f"Stopping at step {step} ({hours:.2f} h). Rerun the same command to resume.")
+                    stop = True
+                    break
+            if stop:
+                break
+
+            # end of epoch
+            if (epoch + 1) % tcfg["keep_every_epochs"] == 0:
+                torch.save({"G": G.state_dict(), "epoch": epoch + 1, "config": cfg}, run_dir / f"G_epoch{epoch + 1:03d}.pt")
+            if (epoch + 1) % cfg["eval"]["every_epochs"] == 0:
+                val = validate(G, val_ds, device, cfg["eval"]["n_val_images"], amp)
+                val.update(epoch=epoch + 1, step=step)
+                with open(run_dir / "val_log.jsonl", "a") as f:
+                    f.write(json.dumps(val) + "\n")
+                print(f"val epoch {epoch + 1}: {val}", flush=True)
+                if val["dab_block_mae"] < best_val:
+                    best_val = val["dab_block_mae"]
+                    torch.save({"G": G.state_dict(), "epoch": epoch + 1, "val": val, "config": cfg}, run_dir / "G_best_val.pt")
+            checkpoint(epoch + 1, 0)
+            pos = (epoch + 1, 0)
+
+        return stop
+
     t0 = time.time()
     bs = tcfg["batch_size"]
     stop = False
-    for epoch in range(start_epoch, tcfg["epochs"]):
-        for opt in (optG, optD):
-            for g in opt.param_groups:
-                g["lr"] = tcfg["lr"] * lr_factor(epoch, tcfg)
-        train_ds.set_epoch(epoch)
-        perm = np.random.default_rng([cfg["seed"], epoch]).permutation(len(train_ds))
-        n_batches = len(perm) // bs
-        skip = start_iter if epoch == start_epoch else 0
-        loader = DataLoader(Subset(train_ds, perm[skip * bs : n_batches * bs].tolist()), batch_size=bs, shuffle=False,
-                            num_workers=tcfg["num_workers"], pin_memory=True, drop_last=True,
-                            persistent_workers=False)
-        t_it = time.time()
-        for it, batch in enumerate(loader, start=skip):
-            he, real = batch["he"].to(device, non_blocking=True), batch["ihc"].to(device, non_blocking=True)
-            with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
-                fake = G(he)
-                # D step
-                pred_real = D(torch.cat([he, real], 1))
-                pred_fake = D(torch.cat([he, fake.detach()], 1))
-                loss_D = 0.5 * (gan_loss(pred_real, True) + gan_loss(pred_fake, False))
-            optD.zero_grad(set_to_none=True)
-            scaler.scale(loss_D).backward()
-            scaler.step(optD)
-            # G step
-            with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
-                loss_gan = gan_loss(D(torch.cat([he, fake], 1)), True)
-                loss_pyr, _ = pyr_loss(fake.float(), real.float())
-                loss_G = lcfg["lambda_gan"] * loss_gan + lcfg["lambda_pyramid"] * loss_pyr
-            optG.zero_grad(set_to_none=True)
-            scaler.scale(loss_G).backward()
-            scaler.step(optG)
-            scaler.update()
-            step += 1
-
-            if step % tcfg["log_every"] == 0:
-                spi = (time.time() - t_it) / tcfg["log_every"]
-                t_it = time.time()
-                logger.writerow([step, epoch, optG.param_groups[0]["lr"], float(loss_D), float(loss_gan), float(loss_pyr), round(spi, 4)])
-                log_f.flush()
-                print(f"ep {epoch} it {it + 1}/{n_batches} step {step} D {float(loss_D):.3f} "
-                      f"G_gan {float(loss_gan):.3f} G_pyr {float(loss_pyr):.4f} {spi:.3f}s/it", flush=True)
-            if step % tcfg["sample_every"] == 0:
-                save_samples(G, val_ds, device, run_dir / "samples" / f"step{step:07d}.jpg", amp)
-            if step % tcfg["ckpt_every"] == 0:
-                checkpoint(epoch, it + 1)
-            hours = (time.time() - t0) / 3600
-            if hours > tcfg["max_hours"] or (args.max_iters and step >= args.max_iters):
-                checkpoint(epoch, it + 1)
-                print(f"Stopping at step {step} ({hours:.2f} h). Rerun the same command to resume.")
-                stop = True
-                break
-        if stop:
-            break
-
-        # end of epoch
-        if (epoch + 1) % tcfg["keep_every_epochs"] == 0:
-            torch.save({"G": G.state_dict(), "epoch": epoch + 1, "config": cfg}, run_dir / f"G_epoch{epoch + 1:03d}.pt")
-        if (epoch + 1) % cfg["eval"]["every_epochs"] == 0:
-            val = validate(G, val_ds, device, cfg["eval"]["n_val_images"], amp)
-            val.update(epoch=epoch + 1, step=step)
-            with open(run_dir / "val_log.jsonl", "a") as f:
-                f.write(json.dumps(val) + "\n")
-            print(f"val epoch {epoch + 1}: {val}", flush=True)
-            if val["dab_block_mae"] < best_val:
-                best_val = val["dab_block_mae"]
-                torch.save({"G": G.state_dict(), "epoch": epoch + 1, "val": val, "config": cfg}, run_dir / "G_best_val.pt")
-        checkpoint(epoch + 1, 0)
-
+    pos = (start_epoch, start_iter)  # last completed (epoch, iteration), for Ctrl+C
+    try:
+        stop = train_loop()
+    except KeyboardInterrupt:
+        checkpoint(*pos)
+        print(f"Interrupted: checkpoint saved at epoch {pos[0]}, iteration {pos[1]}. Rerun the same command to resume.")
+        log_f.close()
+        return
     if not stop:
         torch.save({"G": G.state_dict(), "epoch": tcfg["epochs"], "config": cfg}, run_dir / "G_final.pt")
         print("Training finished.")

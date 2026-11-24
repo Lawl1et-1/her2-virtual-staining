@@ -33,7 +33,7 @@ from her2vs.data.alignment import multiscale_ncc
 from her2vs.data.dataset import PairedBCIDataset, load_rgb, to_image
 from her2vs.eval.metrics import DistributionMetrics, block_dab_error, psnr, ssim
 from her2vs.train_pix2pix import build_generator, use_amp
-from her2vs.utils import PROJECT_ROOT, load_config, resolve, seed_everything
+from her2vs.utils import PROJECT_ROOT, deep_update, load_config, resolve, seed_everything
 
 
 def per_pair_metrics(fake: np.ndarray, real: np.ndarray, he: np.ndarray) -> dict:
@@ -74,7 +74,7 @@ def main() -> None:
 
     ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
     cfg = ck["config"]
-    dcfg = load_config(cfg["data_config"])
+    dcfg = deep_update(load_config(cfg["data_config"]), cfg.get("data_overrides"))
     seed_everything(cfg["seed"])
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     amp = use_amp(cfg["train"].get("amp", "auto"), device)

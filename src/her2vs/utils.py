@@ -40,3 +40,13 @@ def seed_everything(seed: int) -> None:
         torch.cuda.manual_seed_all(seed)
     except ImportError:
         pass
+
+
+def deep_update(base: dict, override: dict | None) -> dict:
+    """Recursively merge `override` into a copy of `base` (used for data_overrides)."""
+    import copy
+
+    out = copy.deepcopy(base)
+    for k, v in (override or {}).items():
+        out[k] = deep_update(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
