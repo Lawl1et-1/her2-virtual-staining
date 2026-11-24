@@ -29,7 +29,17 @@ from her2vs.data.stain import tissue_mask  # noqa: E402
 from her2vs.utils import load_config, resolve  # noqa: E402
 
 PRE = ROOT / "results" / "precomputed"
-CKPTS = {"asp": "checkpoints/asp_seed42/G_final.pt", "pyramidp2p": "checkpoints/pyramidp2p_local_seed42/G_final.pt"}
+CKPTS = {"asp": "checkpoints/asp_seed42/G_final.pt", "asp_light": "checkpoints/asp_light_seed42/G_final.pt",
+         "pyramidp2p": "checkpoints/pyramidp2p_local_seed42/G_final.pt"}
+
+
+def find_ckpt(model: str) -> Path | None:
+    """Generator weights: local training output, or the copy shipped inside the Kaggle results zip."""
+    rel = CKPTS.get(model, f"checkpoints/{model}_seed42/G_final.pt")
+    for c in (ROOT / rel, ROOT / "results" / rel):
+        if c.exists():
+            return c
+    return None
 CLF = ROOT / "checkpoints" / "her2_classifier" / "best.pt"
 
 st.set_page_config(page_title="HER2 virtual staining (research prototype)", layout="wide")
@@ -181,10 +191,10 @@ if mode.startswith("Test"):
                  f"({meta['samples_per_image']} samples per image)" if meta else "Precomputed offline: generated IHC") + \
                 (", HER2 score" if gen_row is not None else "") + ". Computed now: overlays and boxes only."
 else:
-    ckpt = ROOT / CKPTS.get(model, "")
-    if not ckpt.exists():
-        st.warning(f"Live mode needs the generator checkpoint `{CKPTS.get(model)}` (not in git: download it from the "
-                   "Kaggle output or train it).")
+    ckpt = find_ckpt(model)
+    if ckpt is None:
+        st.warning(f"Live mode needs the generator weights for `{model}` (not in git: they come with the Kaggle "
+                   "results zip, or from local training).")
         st.stop()
     up = st.sidebar.file_uploader("H&E image (RGB, ~20x/0.5 um per px like BCI)", type=["png", "jpg", "jpeg", "tif", "tiff"])
     mc = st.sidebar.slider("MC Dropout samples per view", 2, 8, 4)

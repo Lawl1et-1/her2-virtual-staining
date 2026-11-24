@@ -32,4 +32,10 @@ echo "baseline inference: tile=$TILE (lower val block DAB error)"
   $PY -m her2vs.classifier predict --ckpt checkpoints/her2_classifier/best.pt --split test --source real
 [ -f results/classifier/pred_pyramidp2p_test.csv ] || \
   $PY -m her2vs.classifier predict --ckpt checkpoints/her2_classifier/best.pt --split test --source pyramidp2p
+
+# 4. baseline uncertainty: no dropout in the baseline, so test-time augmentation only (8 dihedral views).
+#    Gives the demo real maps before ASP exists and runs the Phase 3 analysis end to end.
+[ -f results/precomputed/pyramidp2p/test_uncertainty/meta.json ] ||   $PY -m her2vs.uncertainty --ckpt "$CK" --name pyramidp2p --split test --tta 0 1 2 3 4 5 6 7 --mc-samples 1 --tile $TILE
+[ -f results/pyramidp2p/uncertainty_test/summary.json ] ||   $PY -m her2vs.eval.uncertainty_analysis --name pyramidp2p --split test
+[ -f results/classifier/report_pyramidp2p_test.json ] ||   $PY -m her2vs.classifier report --gen pyramidp2p --split test
 echo "after_baseline: all done"
