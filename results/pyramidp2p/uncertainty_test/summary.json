@@ -1,0 +1,109 @@
+{
+  "name": "pyramidp2p",
+  "split": "test",
+  "n_images": 968,
+  "well_corresponding_threshold_ncc_s32": 0.3783,
+  "subsets": {
+    "all": {
+      "n_images": 968,
+      "n_blocks": 200771,
+      "correlation": {
+        "pooled_blocks": {
+          "rho": -0.0019190831129656959,
+          "ci95": [
+            -0.04220301389472003,
+            0.04469082263347124
+          ]
+        },
+        "within_image_median": {
+          "rho": -0.034138600889163526,
+          "ci95": [
+            -0.04787850845942132,
+            -0.014968633432908562
+          ]
+        },
+        "image_level": {
+          "rho": 0.047974611135038064,
+          "ci95": [
+            0.0075860563369092695,
+            0.10066016887754743
+          ]
+        },
+        "pooled_blocks_mag_vs_err": 0.13647259178291024,
+        "pooled_blocks_unc_vs_mag": 0.272117796649437,
+        "pooled_blocks_partial_given_mag": -0.040970636451185406
+      },
+      "sparsification": {
+        "uncertainty": {
+          "AUSE": 0.5290521027459331,
+          "AURG": 0.11072658533134846
+        },
+        "dab_magnitude": {
+          "AUSE": 0.49872863385539873,
+          "AURG": 0.1410500542218828
+        },
+        "random": {
+          "AUSE": 0.6397786880772816,
+          "AURG": 0.0
+        }
+      },
+      "per_level_rho": {
+        "0": 0.35316443167684564,
+        "1+": -0.263666882946979,
+        "2+": -0.13456132825540246,
+        "3+": 0.19685994985969782
+      }
+    },
+    "well_corresponding": {
+      "n_images": 322,
+      "n_blocks": 57653,
+      "correlation": {
+        "pooled_blocks": {
+          "rho": -0.05334128470889677,
+          "ci95": [
+            -0.122575924673677,
+            0.02361333059177472
+          ]
+        },
+        "within_image_median": {
+          "rho": -0.0051249239741083495,
+          "ci95": [
+            -0.029946483711808563,
+            0.03407864293194431
+          ]
+        },
+        "image_level": {
+          "rho": -0.04343800438544074,
+          "ci95": [
+            -0.12349545672555942,
+            0.03350446993466016
+          ]
+        },
+        "pooled_blocks_mag_vs_err": 0.1045700582535954,
+        "pooled_blocks_unc_vs_mag": 0.2152522639667793,
+        "pooled_blocks_partial_given_mag": -0.07809912843979445
+      },
+      "sparsification": {
+        "uncertainty": {
+          "AUSE": 0.5611935113494508,
+          "AURG": 0.021142656724947168
+        },
+        "dab_magnitude": {
+          "AUSE": 0.5011287616746543,
+          "AURG": 0.08120740639974376
+        },
+        "random": {
+          "AUSE": 0.582336168074398,
+          "AURG": 0.0
+        }
+      },
+      "per_level_rho": {
+        "0": 0.228866325323194,
+        "1+": -0.2622371992456995,
+        "2+": -0.027605073646357187,
+        "3+": 0.0795623840446861
+      }
+    }
+  },
+  "verdict": "Uncertainty does NOT reliably predict error (CI includes 0 or no gain over random)."
+}

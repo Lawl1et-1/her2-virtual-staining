@@ -75,6 +75,7 @@ def main() -> None:
     ap.add_argument("--tile", type=int, default=0,
                     help="0 = full-image inference; N = overlapping NxN tiles (e.g. the training crop size). "
                          "Choose on the val split, then use the same value on test.")
+    ap.add_argument("--overlap", type=float, default=0.25, help="fraction shared by neighbouring tiles (tiled mode only)")
     args = ap.parse_args()
 
     ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
@@ -114,7 +115,7 @@ def main() -> None:
     for i in tqdm(range(len(sub)), desc="eval", mininterval=10):
         item = ds[i]
         with torch.no_grad():
-            fake_t = predict_tiled(G, item["he"][None].to(device), args.tile or None, amp=amp)[0]
+            fake_t = predict_tiled(G, item["he"][None].to(device), args.tile or None, overlap=args.overlap, amp=amp)[0]
         fake, real, he = to_image(fake_t), to_image(item["ihc"]), to_image(item["he"])
         Image.fromarray(fake).save(out_img / item["name"])
         row = {"name": item["name"], "her2": sub.iloc[i]["her2"], **per_pair_metrics(fake, real, he)}
@@ -141,7 +142,7 @@ def main() -> None:
     ctrl_cols = [c for c in df.columns if c.startswith("ctrl_")]
     ctrl = df[ctrl_cols].rename(columns=lambda c: c[len("ctrl_"):]).dropna()
 
-    summary = {"n": len(df), "ckpt": str(args.ckpt), "epoch": ck.get("epoch"), "tile": args.tile,
+    summary = {"n": len(df), "ckpt": str(args.ckpt), "epoch": ck.get("epoch"), "tile": args.tile, "overlap": args.overlap,
                "model": summarise(df), "control_same_level_real_ihc": summarise(ctrl),
                "well_corresponding_threshold_ncc_s32": round(thr, 4), "n_well_corresponding": len(good),
                "model_well_corresponding": summarise(good) if len(good) > 2 else None,

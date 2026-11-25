@@ -47,6 +47,38 @@ Per-image values are in `results/<name>/per_image_test.csv`. Per-level errors an
 - The epoch-30 checkpoint was picked after seeing the collapse in the training logs, not on test. It is still a post-hoc choice, so it is reported as a comparison, not as "the" baseline.
 - Val block DAB error was flat over training: 0.016–0.022, with the best value at epoch 5, a near-blank output. **This metric alone cannot select checkpoints.**
 
+## HER2 classifier on baseline outputs (Phase 4 pipeline, run on the baseline)
+
+The classifier is a ResNet18 trained on **real** IHC only: 12 epochs, best at epoch 11 by val balanced accuracy, temperature 0.82. It is then applied unchanged to real and generated test images.
+
+| test images | accuracy | balanced acc. | quadratic kappa | within one level | ECE |
+|---|---|---|---|---|---|
+| real IHC | 0.953 | 0.952 | 0.940 | 0.990 | 0.012 |
+| generated, final checkpoint | 0.382 | 0.249 | 0.055 | 0.814 | 0.524 |
+| generated, epoch 30 | 0.308 | 0.266 | 0.036 | – | – |
+
+Chance balanced accuracy for 4 classes is 0.25.
+- **The baseline's images lose the HER2 information.** The classifier reads real IHC almost perfectly, but on generated images it performs at chance. The final model's outputs are read mostly as 2+; the epoch-30 outputs mostly as 1+. This holds whatever the pixel metrics say.
+- **Caveat on the real-IHC score:** 95% is far higher than the overlap of DAB intensities between 1+ and 2+ (Phase 1) would suggest. BCI patches are labelled per slide, and the release gives no slide or patient grouping. The classifier may therefore recognise slide appearance (stain batch, scanner, tissue type) as well as the membrane staining. It is a valid instrument for asking "does a generated image look like real IHC of the same level". It is not evidence of patch-level HER2 scoring ability.
+- Files: `results/classifier/` (predictions, confusion matrix image, report JSON).
+
+## Uncertainty on the baseline (Phase 3 pipeline, run on the baseline)
+
+The baseline has no dropout, so its uncertainty is the spread over 8 flipped and rotated copies of each test image (test-time augmentation only). Results are in `results/pyramidp2p/uncertainty_test/` (968 test images with tissue, 200k blocks).
+
+| subset | Spearman, pooled blocks [95% CI] | within-image median | AURG: uncertainty | AURG: predicted DAB (trivial) |
+|---|---|---|---|---|
+| all | -0.002 [-0.042, 0.045] | -0.034 | 0.11 | 0.14 |
+| well-corresponding | -0.053 [-0.123, 0.024] | -0.005 | 0.02 | 0.08 |
+
+AURG is the area between the random and the uncertainty sparsification curves: higher is better, 0 means no better than random.
+- **Verdict: this uncertainty does NOT predict the baseline's errors.** The correlation with block error is zero within its confidence interval. Ranking blocks by predicted brown intensity does better than ranking them by uncertainty.
+- **At image level, uncertainty does not flag misclassified HER2 scores either.** The AUROC is 0.37, below chance: wrong images have *lower* spread. The classifier's own low confidence does better (AUROC 0.64).
+- This is what one would expect from flip-only uncertainty on a collapsed model, which gives near-blank outputs consistently under every flip. It does not tell us how MC Dropout on ASP will behave. It does show that the analysis catches a useless map instead of reporting it as a success.
+
+## Inference tiling
+Tiled inference was chosen on val for block DAB error, but the example figures show visible tile seams. Each tile is normalised on its own, and the 25% Hann-blended overlap is too narrow to hide brightness differences between tiles. A val comparison with 50% overlap is in `results/pyramidp2p_val_t256_ov50/`; see the note below once it has run.
+
 ## Consequences for the main model (ASP, Phase 3)
 - ASP uses contrastive and supervised PatchNCE losses, which are less dependent on a fragile GAN balance.
 - KID on val should be logged during training to pick checkpoints, because block DAB error does not discriminate between them.
