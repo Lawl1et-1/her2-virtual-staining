@@ -110,3 +110,72 @@ def match_size(img: np.ndarray | None, ref: np.ndarray) -> np.ndarray | None:
     if img is None or img.shape[:2] == ref.shape[:2]:
         return img
     return np.asarray(Image.fromarray(img).resize(ref.shape[1::-1], Image.LANCZOS))
+
+
+# ---------------------------------------------------------------- jury-facing helpers
+LABELS = {"asp_light": "ASP + MC Dropout (main model)", "asp": "ASP + MC Dropout (main model, full size)",
+          "asp_light_final": "ASP, last epoch (comparison)", "asp_final": "ASP, last epoch (comparison)",
+          "asp_light_ensemble": "ASP, 3-model ensemble", "asp_ensemble": "ASP, 3-model ensemble",
+          "pyramidp2p": "Pyramid Pix2Pix baseline", "pyramidp2p_ep30": "Baseline, epoch 30 (before GAN collapse)"}
+_ORDER = ["asp_light", "asp", "asp_light_ensemble", "asp_ensemble", "pyramidp2p", "pyramidp2p_ep30",
+          "asp_light_final", "asp_final"]
+
+
+def display_name(model: str) -> str:
+    return LABELS.get(model, model)
+
+
+def demo_models(names: list[str]) -> list[str]:
+    """Models shown in the demo: main model first; superseded runs (25% tile overlap, val sweeps) hidden."""
+    keep = [n for n in names if not n.endswith("_ov25") and "_val_t" not in n]
+    return sorted(keep, key=lambda n: (_ORDER.index(n) if n in _ORDER else len(_ORDER), n))
+
+
+def cases_per_level(per_image, kind: str = "typical", tissue=None, min_tissue: float = 0.5,
+                    ncc_threshold: float | None = None) -> dict[str, str]:
+    """One test image per HER2 level, chosen by block DAB error (the HER2-channel metric):
+    'typical' = median error, 'best' = lowest, 'worst' = highest. Not hand-picked.
+
+    Candidates must be mostly tissue (tissue: Series name -> fraction) and, when a threshold
+    is given, well-corresponding pairs (H&E and real IHC sections match at tissue scale), so
+    the side-by-side with the real IHC is meaningful. Each filter is dropped for a level
+    if it would leave no candidate."""
+    out = {}
+    df = per_image.dropna(subset=["dab_block_mae"])
+    for lvl, g in df.groupby(df["her2"].astype(str)):
+        if tissue is not None:
+            t = g[g["name"].map(tissue).fillna(0) >= min_tissue]
+            g = t if len(t) else g
+        if ncc_threshold is not None and "ncc_s32" in g:
+            w = g[g["ncc_s32"] > ncc_threshold]
+            g = w if len(w) else g
+        g = g.sort_values("dab_block_mae")
+        i = {"best": 0, "worst": len(g) - 1}.get(kind, (len(g) - 1) // 2)
+        out[lvl] = g.iloc[i]["name"]
+    return out
+
+
+def model_card(root: Path, model: str) -> dict:
+    """Headline numbers for one model from the evaluation files (missing files -> missing keys)."""
+    import json
+
+    def load(rel):
+        p = root / rel
+        return json.loads(p.read_text()) if p.exists() else None
+
+    card = {}
+    s = load(f"results/{model}/summary_test.json")
+    if s:
+        card["test images"] = s["n"]
+        if s.get("distribution"):
+            card["KID (realism, lower is better)"] = round(s["distribution"]["kid"], 3)
+        card["HER2-channel error / same-level control"] = (
+            f"{s['model']['dab_block_mae']:.4f} / {s['control_same_level_real_ihc']['dab_block_mae']:.4f}")
+    r = load(f"results/classifier/report_{model}_test.json")
+    if r:
+        card["HER2 score balanced acc. (generated / real)"] = (
+            f"{r[model]['balanced_accuracy']:.2f} / {r['real']['balanced_accuracy']:.2f}  (chance 0.25)")
+    u = load(f"results/{model}/uncertainty_test/summary.json")
+    if u:
+        card["does uncertainty flag errors?"] = u["verdict"]
+    return card

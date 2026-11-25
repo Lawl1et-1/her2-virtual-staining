@@ -22,7 +22,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "app")]
 
-from demo_utils import CKPTS, draw_blocks, find_ckpt_in, match_size, overlay, recheck_blocks, slider_html  # noqa: E402
+from demo_utils import (CKPTS, cases_per_level, demo_models, display_name, draw_blocks, find_ckpt_in,  # noqa: E402
+                        match_size, model_card, overlay, recheck_blocks, slider_html)
 from her2vs.data.bci import HER2_LEVELS  # noqa: E402
 from her2vs.data.dataset import load_rgb  # noqa: E402
 from her2vs.data.stain import tissue_mask  # noqa: E402
@@ -40,6 +41,21 @@ CLF = ROOT / "checkpoints" / "her2_classifier" / "best.pt"
 st.set_page_config(page_title="HER2 virtual staining (research prototype)", layout="wide")
 st.error("**Research prototype, not a diagnostic tool.** Generated IHC is a model's guess from H&E. "
          "It must not be used for any clinical decision; HER2 status requires a real IHC/ISH test.")
+st.title("Virtual HER2 staining from H&E, with an uncertainty map")
+st.caption("Breast cancer tissue. Input: a routine H&E image. Output: a generated HER2 immunohistochemistry (IHC) image, "
+           "a map of where the model is unsure, and the HER2 score (0, 1+, 2+, 3+) read from the generated image.")
+with st.expander("How to read this demo", expanded=False):
+    st.markdown(
+        "1. **Slider (top left):** drag it to compare the H&E input with the generated IHC. In real IHC, "
+        "**brown** (DAB) membrane staining marks HER2 protein: the more and stronger the brown, the higher the score.\n"
+        "2. **Real IHC (bottom right):** the true stain, from the *adjacent* tissue section. It is not cell-by-cell "
+        "aligned with the H&E, so compare regions, not single cells.\n"
+        "3. **Uncertainty (bottom left):** bright = the model's samples disagree there (MC Dropout x flips). "
+        "Boxed blocks are the ones to re-check with a real IHC test. An unboxed region is *not* confirmed correct.\n"
+        "4. **HER2 score (top right):** a classifier trained on real IHC reads the generated image. If it reads the "
+        "real IHC correctly but not the generated one, the generated image lost the HER2 information.\n"
+        "5. **Model card (sidebar):** whether, on the whole test set, the generated images keep the HER2 level and "
+        "whether the uncertainty map actually points at errors. These numbers include negative results.")
 
 
 @st.cache_data
@@ -73,6 +89,18 @@ def global_threshold(model: str, q: float) -> float | None:
 def predictions(source: str) -> pd.DataFrame | None:
     p = ROOT / "results" / "classifier" / f"pred_{source}_test.csv"
     return pd.read_csv(p).set_index("name") if p.exists() else None
+
+
+@st.cache_data
+def tissue_fraction() -> pd.Series | None:
+    p = ROOT / "results" / "demo" / "test_tissue.csv"  # scripts/make_demo_index.py
+    return pd.read_csv(p).set_index("name")["tissue_fraction"] if p.exists() else None
+
+
+@st.cache_data
+def per_image(model: str) -> pd.DataFrame | None:
+    p = ROOT / "results" / model / "per_image_test.csv"
+    return pd.read_csv(p, dtype={"her2": str}) if p.exists() else None
 
 
 @st.cache_data
@@ -144,20 +172,17 @@ def classify_live(img: np.ndarray):
 
 
 # ---------------------------------------------------------------- sidebar
-models = models_available()
+models = demo_models(models_available())
 with st.sidebar:
     st.header("Input")
     mode = st.radio("Source", ["Test-set image (precomputed)", "Upload H&E (live)"])
-    model = st.selectbox("Model", models or list(CKPTS), help="Precomputed results found in results/precomputed/")
-    st.header("Uncertainty display")
-    alpha = st.slider("Overlay opacity", 0.0, 1.0, 0.5, 0.05)
-    q = st.slider("Re-check threshold (percentile of test-set blocks)", 50, 99, 90,
-                  help="Blocks (64x64 px) whose uncertainty is above this percentile of all test tissue blocks are boxed.")
-    st.caption("Uncertainty = per-pixel std of the DAB (HER2 brown) channel across MC Dropout x flip samples.")
+    model = st.selectbox("Model", models or list(CKPTS), format_func=display_name,
+                         help="Models with precomputed test results (results/precomputed/)")
 
 # ---------------------------------------------------------------- inputs
 idx = index_df()
 real_ihc, maps, fake, he, name, live_info, gen_row, real_row = None, None, None, None, None, None, None, None
+compare = "(none)"
 if mode.startswith("Test"):
     if not models:
         st.warning("No precomputed results yet. Run evaluate_translation and uncertainty (see README).")
@@ -165,14 +190,31 @@ if mode.startswith("Test"):
     test = idx[idx.split == "test"]
     have = {p.name for p in (PRE / model / "test").glob("*.png")}
     test = test[test["name"].isin(have)]
-    lvl = st.sidebar.selectbox("Filter by slide-level HER2", ["all"] + HER2_LEVELS)
-    if lvl != "all":
-        test = test[test.her2 == lvl]
-    if test.empty:
-        st.warning("No test images for this filter.")
-        st.stop()
-    name = st.sidebar.selectbox("Image", test["name"].tolist())
+    pick = st.sidebar.radio("Choose an image", ["Typical case per HER2 level", "Best / worst cases", "Browse all"],
+                            help="Typical = median HER2-channel error for that level; best/worst = lowest/highest. "
+                                 "Chosen automatically from the test set, not hand-picked.")
+    per_img = per_image(model)
+    kind = "typical"
+    if pick != "Browse all" and per_img is not None:
+        if pick.startswith("Best"):
+            kind = st.sidebar.radio("Which", ["best", "worst"], horizontal=True)
+        summ = json_or_none(f"results/{model}/summary_test.json") or {}
+        cases = cases_per_level(per_img[per_img["name"].isin(have)], kind, tissue_fraction(), 0.8,
+                                summ.get("well_corresponding_threshold_ncc_s32"))
+        lvl = st.sidebar.radio("HER2 level (slide label)", [l for l in HER2_LEVELS if l in cases], horizontal=True)
+        name = cases[lvl]
+    else:
+        lvl = st.sidebar.selectbox("Filter by slide-level HER2", ["all"] + HER2_LEVELS)
+        if lvl != "all":
+            test = test[test.her2 == lvl]
+        if test.empty:
+            st.warning("No test images for this filter.")
+            st.stop()
+        name = st.sidebar.selectbox("Image", test["name"].tolist())
     row = test.set_index("name").loc[name]
+    others = [m for m in models if m != model and (PRE / m / "test" / name).exists()]
+    compare = st.sidebar.selectbox("Compare with", ["(none)"] + others,
+                                   format_func=lambda m: m if m == "(none)" else display_name(m))
     he = load_rgb(Path(row.raw_root) / row.he_path)
     real_ihc = load_rgb(Path(row.raw_root) / row.ihc_path)
     fake = load_rgb(PRE / model / "test" / name)
@@ -180,7 +222,9 @@ if mode.startswith("Test"):
     he, real_ihc = match_size(he, fake), match_size(real_ihc, fake)
     npz = PRE / model / "test_uncertainty" / (name.rsplit(".", 1)[0] + ".npz")
     maps = dict(np.load(npz)) if npz.exists() else None
-    gp, rp = predictions(model), predictions("real")
+    # a light-copy model is scored against the classifier's reading of the light copy's real IHC
+    real_src = "real_light512" if resized and predictions("real_light512") is not None else "real"
+    gp, rp = predictions(model), predictions(real_src)
     gen_row = gp.loc[name] if gp is not None and name in gp.index else None
     real_row = rp.loc[name] if rp is not None and name in rp.index else None
     meta = json_or_none(f"results/precomputed/{model}/test_uncertainty/meta.json")
@@ -218,8 +262,20 @@ else:
     name = up.name
     live_info = f"Computed live in {secs:.1f} s ({2 * mc} samples, centre {s}x{s} crop). No real IHC available for uploads."
 
+with st.sidebar:
+    st.header("Uncertainty display")
+    alpha = st.slider("Overlay opacity", 0.0, 1.0, 0.5, 0.05)
+    q = st.slider("Re-check threshold (percentile of test-set blocks)", 50, 99, 90,
+                  help="Blocks (64x64 px) whose uncertainty is above this percentile of all test tissue blocks are boxed.")
+    st.caption("Uncertainty = per-pixel std of the DAB (HER2 brown) channel across MC Dropout x flip samples.")
+
 # ---------------------------------------------------------------- display
-st.subheader(name)
+if mode.startswith("Test"):
+    lab = idx.set_index("name").loc[name, "her2"]
+    how = {"Typical case per HER2 level": "typical case", "Best / worst cases": f"{kind} case"}.get(pick, "test image")
+    st.subheader(f"Test image {name.rsplit('.', 1)[0]}: slide label HER2 {lab} ({how})")
+else:
+    st.subheader(name)
 st.caption(live_info)
 tissue = tissue_mask(he)
 thr = global_threshold(model, q) if mode.startswith("Test") else (
@@ -236,6 +292,30 @@ with c2:
     if real_ihc is not None:
         score_box("Score on the real IHC (same tissue block, adjacent section)", real_row)
         st.markdown(f"Slide-level label: **{idx.set_index('name').loc[name, 'her2']}**")
+
+def score_caption(row) -> str:
+    if row is None:
+        return "no HER2 score"
+    probs = [float(row[f"p_{l}"]) for l in HER2_LEVELS]
+    k = int(np.argmax(probs))
+    return f"read as **{HER2_LEVELS[k]}** ({probs[k]:.0%})"
+
+
+if compare != "(none)":
+    st.markdown("---")
+    st.markdown(f"**Side by side:** {display_name(model)} vs {display_name(compare)}")
+    other = load_rgb(PRE / compare / "test" / name)
+    o_pred = predictions(compare)
+    k1, k2, k3 = st.columns(3)
+    with k1:
+        st.image(fake, caption=display_name(model), width="stretch")
+        st.markdown(score_caption(gen_row))
+    with k2:
+        st.image(match_size(other, fake), caption=display_name(compare), width="stretch")
+        st.markdown(score_caption(o_pred.loc[name] if o_pred is not None and name in o_pred.index else None))
+    with k3:
+        st.image(real_ihc, caption="Real IHC (adjacent section)", width="stretch")
+        st.markdown(score_caption(real_row) + f", slide label **{idx.set_index('name').loc[name, 'her2']}**")
 
 st.markdown("---")
 c3, c4, c5 = st.columns(3)
@@ -273,3 +353,12 @@ with st.expander("How reliable is this? (numbers from the evaluation)"):
                  {k: {m: rep[k][m] for m in ("balanced_accuracy", "quadratic_kappa", "ece")} for k in rep if k in ("real", model)})
     if not (ua or rep):
         st.caption("Evaluation files not found yet.")
+
+with st.sidebar:
+    st.header("Model card")
+    st.caption(f"{display_name(model)}, whole test set")
+    card = model_card(ROOT, model)
+    for k, v in card.items():
+        st.markdown(f"**{k}:** {v}")
+    if not card:
+        st.caption("No evaluation files for this model yet.")

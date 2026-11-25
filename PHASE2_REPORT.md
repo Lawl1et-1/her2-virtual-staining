@@ -16,11 +16,12 @@ Evaluation:
 |---|---|---|---|---|---|---|
 | final (epoch 100), 50% tile overlap | 0.0190 | 0.36 | 16.35 | 0.490 | 0.146 ± 0.009 | 179.4 |
 | final (epoch 100), 25% tile overlap | 0.0190 | 0.37 | 16.26 | 0.479 | 0.195 ± 0.011 | 217.7 |
-| epoch 30 (before collapse), 25% overlap |  **0.0169** | 0.37 | 16.76 | 0.472 | **0.105 ± 0.007** | **143.0** |
+| epoch 30 (before collapse), 50% overlap | **0.0168** | 0.37 | 16.86 | 0.478 | **0.100 ± 0.007** | **137.6** |
+| epoch 30 (before collapse), 25% overlap | 0.0169 | 0.37 | 16.76 | 0.472 | 0.105 ± 0.007 | 143.0 |
 | control: real IHC of another pair, same HER2 level | 0.0239 | 0.20 | 15.26 | 0.411 | – | – |
-| well-corresponding pairs only (final 50% / final 25% / epoch 30 25%) | 0.0160 / 0.0160 / 0.0142 | 0.26 / 0.27 / 0.30 | | | | |
+| well-corresponding pairs only, 50% overlap (final / epoch 30) | 0.0160 / 0.0141 | 0.26 / 0.30 | | | | |
 
-The 50%-overlap row for the final checkpoint is the current default (overlap chosen on val, see *Inference tiling*). Overlap does not change the DAB error; it removes the tile seams and lowers KID from 0.195 to 0.146. The epoch-30 row will be updated when its 50% rerun finishes.
+The 50%-overlap rows are the current default (overlap chosen on val, see *Inference tiling*); the 25% rows are kept for reference. Overlap barely changes the DAB error. It removes the tile seams and lowers KID: from 0.195 to 0.146 for the final checkpoint, and from 0.105 to 0.100 for epoch 30.
 
 Per-image values are in `results/<name>/per_image_test.csv`. Per-level errors and the well-corresponding threshold are in `summary_test.json`.
 
@@ -46,7 +47,7 @@ Per-image values are in `results/<name>/per_image_test.csv`. Per-level errors an
   | 90–99 | 0.005 | 6.8 | 0.59 |
 
   After this point the generator is driven mostly by the L1 pyramid loss. It produces near-blank outputs with stripe artefacts at tile borders.
-- **The final checkpoint is worse than epoch 30 on every distribution metric:** KID 0.195 vs 0.105 at the same 25% overlap; even with 50% overlap the final checkpoint (0.146) stays behind.
+- **The final checkpoint is worse than epoch 30 on every distribution metric:** KID 0.146 vs 0.100 with 50% overlap (0.195 vs 0.105 with 25%).
 - The epoch-30 checkpoint was picked after seeing the collapse in the training logs, not on test. It is still a post-hoc choice, so it is reported as a comparison, not as "the" baseline.
 - Val block DAB error was flat over training: 0.016–0.022, with the best value at epoch 5, a near-blank output. **This metric alone cannot select checkpoints.**
 
@@ -57,8 +58,9 @@ The classifier is a ResNet18 trained on **real** IHC only: 12 epochs, best at ep
 | test images | accuracy | balanced acc. | quadratic kappa | within one level | ECE |
 |---|---|---|---|---|---|
 | real IHC | 0.953 | 0.952 | 0.940 | 0.990 | 0.012 |
-| generated, final checkpoint | 0.382 | 0.249 | 0.055 | 0.814 | 0.524 |
-| generated, epoch 30 | 0.308 | 0.266 | 0.036 | – | – |
+| generated, final checkpoint (50% overlap) | 0.418 | 0.253 | -0.019 | 0.878 | 0.485 |
+| generated, epoch 30 (50% overlap) | 0.306 | 0.264 | 0.035 | 0.811 | 0.485 |
+| generated, final checkpoint (25% overlap) | 0.382 | 0.249 | 0.055 | 0.814 | 0.524 |
 
 Chance balanced accuracy for 4 classes is 0.25.
 - **The baseline's images lose the HER2 information.** The classifier reads real IHC almost perfectly, but on generated images it performs at chance. The final model's outputs are read mostly as 2+; the epoch-30 outputs mostly as 1+. This holds whatever the pixel metrics say.
@@ -89,7 +91,7 @@ Tiled inference was chosen on val for block DAB error, but the example figures s
 
 The DAB error is the same, while realism is clearly better and the square seams disappear visually. 50% is now the default for the baseline, ASP and the demo.
 
-**The test numbers in the tables above were computed with 25% overlap.** Those outputs are kept in `results/*_ov25/` and `results/classifier/ov25_*`. The test evaluation, classifier predictions and uncertainty are being re-run with 50% overlap via `scripts/after_baseline.sh`. The tables will be updated when that run finishes.
+The test evaluation and classifier tables above now include the 50%-overlap rerun. The 25% outputs are kept in `results/*_ov25/` and `results/classifier/ov25_*`. **The uncertainty table below is still the 25% run.** Its 50% rerun (8 views per image, about twice as many tiles as at 25%) was running on 2026-11-25; the table will be updated when it finishes.
 
 ## Consequences for the main model (ASP, Phase 3)
 - ASP uses contrastive and supervised PatchNCE losses, which are less dependent on a fragile GAN balance.

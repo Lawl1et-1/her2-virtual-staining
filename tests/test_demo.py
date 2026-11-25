@@ -47,3 +47,35 @@ def test_find_ckpt_prefers_val_selected_and_results_copy(tmp_path):
     big, small = np.zeros((1024, 1024, 3), np.uint8), np.zeros((512, 512, 3), np.uint8)
     assert match_size(big, small).shape == (512, 512, 3) and match_size(None, small) is None
     assert match_size(small, small) is small
+
+
+def test_demo_models_order_and_cases_per_level(tmp_path):
+    import json
+    import pandas as pd
+    from demo_utils import cases_per_level, demo_models, display_name, model_card
+    names = ["pyramidp2p_ov25", "pyramidp2p", "asp_light_val_t0", "asp_light_final", "asp_light", "pyramidp2p_ep30"]
+    assert demo_models(names) == ["asp_light", "pyramidp2p", "pyramidp2p_ep30", "asp_light_final"]
+    assert display_name("asp_light").startswith("ASP") and display_name("other") == "other"
+    df = pd.DataFrame({"name": list("abcdefg"), "her2": ["0", "0", "0", "3+", "3+", "3+", "3+"],
+                       "dab_block_mae": [0.3, 0.1, 0.2, 0.4, 0.1, None, 0.2]})
+    assert cases_per_level(df) == {"0": "c", "3+": "g"}          # median, NaN (no tissue) ignored
+    assert cases_per_level(df, "best") == {"0": "b", "3+": "e"}
+    assert cases_per_level(df, "worst") == {"0": "a", "3+": "d"}
+    (tmp_path / "results" / "m").mkdir(parents=True)
+    (tmp_path / "results" / "m" / "summary_test.json").write_text(json.dumps(
+        {"n": 3, "model": {"dab_block_mae": 0.01}, "control_same_level_real_ihc": {"dab_block_mae": 0.02},
+         "distribution": {"kid": 0.1234}}))
+    card = model_card(tmp_path, "m")
+    assert card["test images"] == 3 and card["KID (realism, lower is better)"] == 0.123
+    assert model_card(tmp_path, "missing") == {}
+
+
+def test_cases_prefer_tissue_and_well_corresponding():
+    import pandas as pd
+    from demo_utils import cases_per_level
+    df = pd.DataFrame({"name": list("abcd"), "her2": ["2+"] * 4, "dab_block_mae": [0.1, 0.2, 0.3, 0.4],
+                       "ncc_s32": [0.9, 0.1, 0.9, 0.9]})
+    tissue = pd.Series({"a": 0.1, "b": 0.95, "c": 0.9, "d": 0.99})
+    assert cases_per_level(df, "best", tissue, 0.8) == {"2+": "b"}                       # a is mostly background
+    assert cases_per_level(df, "best", tissue, 0.8, ncc_threshold=0.5) == {"2+": "c"}   # b's sections don't match
+    assert cases_per_level(df, "best", tissue, 0.999) == {"2+": "a"}                    # filter dropped if empty

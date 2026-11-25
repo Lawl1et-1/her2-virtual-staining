@@ -1,6 +1,6 @@
 # Project state
 
-*Last updated: 2026-11-25 20:00. Keep this file current; it is the hand-over between sessions.*
+*Last updated: 2026-11-25 20:45. Keep this file current; it is the hand-over between sessions.*
 
 **Goal:** H&E → HER2 IHC virtual staining on BCI, with an uncertainty map that shows where the generated image is unreliable, and a check that the map really flags errors. The jury mostly judges the **demo**.
 
@@ -19,16 +19,15 @@
 | 3. ASP + dropout, MC Dropout uncertainty, ensemble flag (off) | code done and tested on CPU. **Kaggle run not started** | `src/her2vs/train_asp.py`, `notebooks/03_train_asp.ipynb`, `KAGGLE_ASP.md` |
 | 3b. Uncertainty analysis (oracle / random / predicted-DAB references, bootstrap CIs) | code done; run on the baseline: TTA-only uncertainty does **not** predict error | `src/her2vs/eval/uncertainty_analysis.py` |
 | 4. HER2 classifier | trained on real IHC (bal. acc 0.95 on real test). Baseline outputs score at chance | `src/her2vs/classifier.py` |
-| 5. Demo (Streamlit) | works on the baseline's precomputed results: slider, uncertainty overlay with opacity, re-check boxes, HER2 score with confidence, banner, live upload mode | `app/app.py` |
+| 5. Demo (Streamlit) | works on the baseline's precomputed results: slider, uncertainty overlay with opacity, re-check boxes, HER2 score with confidence, banner, live upload mode. Jury polish done: a "how to read" panel, readable model names, automatic typical/best/worst case per HER2 level (only tissue-rich, well-corresponding pairs), a side-by-side model comparison, and a sidebar model card | `app/app.py`, `app/demo_utils.py`, `results/demo/test_tissue.csv` |
 | 6. README + figures | README up to date for what is measured; figures for the baseline. ASP results pending | `README.md`, `results/figures/` |
 
 ## Running now
 
-The local `scripts/after_baseline.sh` reruns the baseline evaluation with 50% tile overlap. Log: `logs/after_baseline_ov50.log`. Steps:
-- the final checkpoint's test evaluation: done and committed (KID 0.146);
-- the epoch-30 test evaluation: about 95% done at 20:00;
-- next: classifier predictions, then TTA uncertainty (about 2 h), then analysis and figures. Expected end around 22:30.
-- Then update the epoch-30, classifier and uncertainty tables in `PHASE2_REPORT.md` and `README.md`, which still show 25%-overlap numbers.
+The local `scripts/after_baseline.sh` reruns the baseline evaluation with 50% tile overlap. Log: `logs/after_baseline_ov50.log`.
+- **Done and in `PHASE2_REPORT.md`:** the test evaluation (final KID 0.146, epoch 30 KID 0.100) and the classifier predictions.
+- **Running:** TTA uncertainty at about 14 s per image, expected end around 00:15 on 2026-11-26. It is slower than at 25% overlap because there are about twice as many tiles.
+- **After that:** the uncertainty analysis, the classifier report and the figures. Then update the uncertainty table in `PHASE2_REPORT.md` and the "uncertainty on the baseline" line in the README.
 
 No other GPU job may run locally until it finishes.
 
