@@ -14,10 +14,13 @@ Evaluation:
 
 | model | block DAB error ↓ | DAB mean corr ↑ | PSNR | SSIM | KID ↓ | FID ↓ |
 |---|---|---|---|---|---|---|
-| final (epoch 100) | 0.0190 | 0.37 | 16.26 | 0.479 | 0.195 ± 0.011 | 217.7 |
-| epoch 30 (before collapse) | **0.0169** | 0.37 | 16.76 | 0.472 | **0.105 ± 0.007** | **143.0** |
+| final (epoch 100), 50% tile overlap | 0.0190 | 0.36 | 16.35 | 0.490 | 0.146 ± 0.009 | 179.4 |
+| final (epoch 100), 25% tile overlap | 0.0190 | 0.37 | 16.26 | 0.479 | 0.195 ± 0.011 | 217.7 |
+| epoch 30 (before collapse), 25% overlap |  **0.0169** | 0.37 | 16.76 | 0.472 | **0.105 ± 0.007** | **143.0** |
 | control: real IHC of another pair, same HER2 level | 0.0239 | 0.20 | 15.26 | 0.411 | – | – |
-| well-corresponding pairs only (final / epoch 30) | 0.0160 / 0.0142 | 0.27 / 0.30 | | | | |
+| well-corresponding pairs only (final 50% / final 25% / epoch 30 25%) | 0.0160 / 0.0160 / 0.0142 | 0.26 / 0.27 / 0.30 | | | | |
+
+The 50%-overlap row for the final checkpoint is the current default (overlap chosen on val, see *Inference tiling*). Overlap does not change the DAB error; it removes the tile seams and lowers KID from 0.195 to 0.146. The epoch-30 row will be updated when its 50% rerun finishes.
 
 Per-image values are in `results/<name>/per_image_test.csv`. Per-level errors and the well-corresponding threshold are in `summary_test.json`.
 
@@ -43,7 +46,7 @@ Per-image values are in `results/<name>/per_image_test.csv`. Per-level errors an
   | 90–99 | 0.005 | 6.8 | 0.59 |
 
   After this point the generator is driven mostly by the L1 pyramid loss. It produces near-blank outputs with stripe artefacts at tile borders.
-- **The final checkpoint is worse than epoch 30 on every distribution metric:** KID 0.195 vs 0.105.
+- **The final checkpoint is worse than epoch 30 on every distribution metric:** KID 0.195 vs 0.105 at the same 25% overlap; even with 50% overlap the final checkpoint (0.146) stays behind.
 - The epoch-30 checkpoint was picked after seeing the collapse in the training logs, not on test. It is still a post-hoc choice, so it is reported as a comparison, not as "the" baseline.
 - Val block DAB error was flat over training: 0.016–0.022, with the best value at epoch 5, a near-blank output. **This metric alone cannot select checkpoints.**
 
