@@ -10,7 +10,7 @@ The project trains a model that turns an H&E image of breast cancer tissue into 
 |---|---|---|
 | Data index, splits, exploration (Phase 1) | `data/`, `src/her2vs/data/`, `PHASE1_REPORT.md` | done |
 | Baseline: Pyramid Pix2Pix (Phase 2) | `src/her2vs/train_pix2pix.py`, `configs/pyramidp2p*.yaml` | trained locally (100 epochs), evaluated: see `PHASE2_REPORT.md` (weak: generated images lose the HER2 level) |
-| Main model: ASP + dropout (Phase 3) | `src/her2vs/train_asp.py`, `src/her2vs/models/asp.py`, `notebooks/03_train_asp.ipynb` | code ready, Kaggle training pending |
+| Main model: ASP + dropout (Phase 3) | `src/her2vs/train_asp.py`, `src/her2vs/models/asp.py`, `notebooks/03_train_asp.ipynb` | code ready and smoke-tested; Kaggle run ready to launch: see **`KAGGLE_ASP.md`** |
 | Uncertainty: MC Dropout x test-time flips, optional 3-model ensemble | `src/her2vs/uncertainty.py` | code ready |
 | Does uncertainty flag errors? (Phase 3) | `src/her2vs/eval/uncertainty_analysis.py` | run on the baseline (flip-only uncertainty: does NOT predict error); ASP pending |
 | HER2 score from the generated image (Phase 4) | `src/her2vs/classifier.py`, `configs/classifier.yaml` | trained on real IHC; baseline outputs score at chance; ASP pending |
@@ -60,13 +60,11 @@ python data/explore.py
 python -m her2vs.train_pix2pix --config configs/pyramidp2p_local.yaml
 bash scripts/after_baseline.sh    # picks full-image vs tiled inference on VAL, evaluates on test, trains the HER2 classifier
 
-# Phase 3: ASP on Kaggle (T4): run notebooks/03_train_asp.ipynb, download asp_results.zip,
-# extract it into the repo root, then:
-python -m her2vs.eval.uncertainty_analysis --name asp --split test
-
-# Phase 4: HER2 score on generated images
-python -m her2vs.classifier predict --ckpt checkpoints/her2_classifier/best.pt --split test --source asp
-python -m her2vs.classifier report --gen asp --split test
+# Phase 3: ASP on Kaggle (T4), step by step in KAGGLE_ASP.md:
+python scripts/make_kaggle_code.py      # code zip to upload as a private Kaggle dataset (with BCI_light512.zip)
+# run notebooks/03_train_asp.ipynb on Kaggle, download asp_results.zip, extract it into the repo root, then
+# Phase 3 analysis + Phase 4 HER2 score on the generated images:
+bash scripts/after_asp.sh               # name asp_light (light copy) or asp (full size), detected
 
 # Phase 5: demo
 streamlit run app/app.py
@@ -83,6 +81,7 @@ streamlit run app/app.py
   - the predicted brown intensity itself, which asks whether the map adds anything beyond "brown areas are risky".
 
   Correlations are also measured within each image and come with bootstrap confidence intervals over images.
+- **Choices are fixed before training and made on val.** For ASP, the test checkpoint is the epoch with the lowest val KID (200 val images, the same tiled inference as on test). The last epoch is reported only as a comparison. Phase 2 showed block DAB error cannot select checkpoints. The inference mode is also chosen by val KID.
 - **The HER2 classifier is tested on both kinds of image.** It is trained on real IHC only and applied to both real and generated test images. That separates "the classifier can't read the label" from "the generated image lost the HER2 information".
 
 ## Licences

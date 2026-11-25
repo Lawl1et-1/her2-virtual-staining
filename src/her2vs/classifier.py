@@ -219,7 +219,7 @@ def predict(args) -> None:
     out["pred"] = prob.argmax(1); out["pred_her2"] = [HER2_LEVELS[i] for i in out["pred"]]; out["confidence"] = prob.max(1)
     res = PROJECT_ROOT / "results" / "classifier"
     res.mkdir(parents=True, exist_ok=True)
-    out.to_csv(res / f"pred_{args.source}_{args.split}.csv", index=False)
+    out.to_csv(res / f"pred_{args.tag or args.source}_{args.split}.csv", index=False)
     print(json.dumps(metrics(y, prob), indent=2))
 
 
@@ -241,11 +241,13 @@ def report(args) -> None:
     res = PROJECT_ROOT / "results" / "classifier"
     out = {}
     fig, axes = plt.subplots(1, 2, figsize=(9, 4))
-    for ax, src in zip(axes, ("real", args.gen)):
+    for ax, src in zip(axes, (args.real, args.gen)):
         p = pd.read_csv(res / f"pred_{src}_{args.split}.csv")
         prob = p[[f"p_{l}" for l in HER2_LEVELS]].to_numpy()
         m = metrics(p["label"].to_numpy(), prob)
-        out[src] = m
+        out["real" if src == args.real else src] = m
+        if src == args.real:
+            out["real_source"] = src
         cm = np.array(m["confusion"])
         cmn = cm / np.maximum(cm.sum(1, keepdims=True), 1)
         ax.imshow(cmn, cmap="Blues", vmin=0, vmax=1)
@@ -255,7 +257,7 @@ def report(args) -> None:
                         color="w" if cmn[i, j] > 0.5 else "k")
         ax.set_xticks(range(4), HER2_LEVELS); ax.set_yticks(range(4), HER2_LEVELS)
         ax.set_xlabel("predicted"); ax.set_ylabel("slide-level label")
-        ax.set_title(f"{'real IHC' if src == 'real' else 'generated IHC (' + src + ')'}\n"
+        ax.set_title(f"{'real IHC (' + src + ')' if src == args.real else 'generated IHC (' + src + ')'}\n"
                      f"bal. acc {m['balanced_accuracy']:.2f}, kappa {m['quadratic_kappa']:.2f}", fontsize=9)
     fig.tight_layout(); fig.savefig(res / f"confusion_{args.gen}_{args.split}.png", dpi=150); plt.close(fig)
 
@@ -282,7 +284,7 @@ def report(args) -> None:
         ax.set_ylabel("mean DAB uncertainty"); ax.set_title(f"HER2 score on generated IHC ({args.gen})", fontsize=9)
         fig.tight_layout(); fig.savefig(res / f"unc_vs_misclassified_{args.gen}_{args.split}.png", dpi=150); plt.close(fig)
     # agreement between score on generated and on real IHC of the same pair
-    r = pd.read_csv(res / f"pred_real_{args.split}.csv").set_index("name")
+    r = pd.read_csv(res / f"pred_{args.real}_{args.split}.csv").set_index("name")
     p = p.set_index("name").join(r[["pred"]].rename(columns={"pred": "pred_real"}), how="inner")
     out["agreement_generated_vs_real_prediction"] = float((p["pred"] == p["pred_real"]).mean())
     with open(res / f"report_{args.gen}_{args.split}.json", "w") as f:
@@ -296,7 +298,10 @@ def main() -> None:
     t = sub.add_parser("train"); t.add_argument("--config", default="configs/classifier.yaml")
     p = sub.add_parser("predict"); p.add_argument("--ckpt", required=True); p.add_argument("--split", default="test")
     p.add_argument("--source", default="real", help="'real' or a generator name under results/precomputed/")
+    p.add_argument("--tag", default=None, help="output name instead of the source, e.g. real_light512 for real IHC "
+                                               "read from the light copy (set HER2VS_RAW_ROOT)")
     r = sub.add_parser("report"); r.add_argument("--gen", required=True); r.add_argument("--split", default="test")
+    r.add_argument("--real", default="real", help="reference predictions on real IHC (real_light512 for light-copy models)")
     args = ap.parse_args()
     {"train": train, "predict": predict, "report": report}[args.cmd](args)
 

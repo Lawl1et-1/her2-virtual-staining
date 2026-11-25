@@ -50,3 +50,6 @@ Thumbs.db
 .idea/
 logs/
 results/*/uncertainty_*/blocks.csv.gz
+
+# Kaggle upload staging (code zip from scripts/make_kaggle_code.py)
+kaggle_upload/

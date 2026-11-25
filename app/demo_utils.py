@@ -4,6 +4,8 @@ from __future__ import annotations
 import base64
 import io
 
+from pathlib import Path
+
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -79,3 +81,32 @@ def slider_html(left: np.ndarray, right: np.ndarray, left_label: str, right_labe
   const w = document.getElementById('clip').parentElement.clientWidth;
   document.getElementById('limg').style.width = w + 'px';
 </script>"""
+
+
+CKPTS = {"asp": "checkpoints/asp_seed42", "asp_light": "checkpoints/asp_light_seed42",
+         "pyramidp2p": "checkpoints/pyramidp2p_local_seed42"}
+
+
+def find_ckpt_in(root: Path, model: str) -> Path | None:
+    """Generator weights: local training output, or the copy shipped inside the Kaggle results zip.
+
+    'asp_light' uses the checkpoint selected on val (G_best_val.pt, lowest val KID), the model
+    evaluated on test; '<name>_final' uses the last epoch (G_final.pt)."""
+    base, files = model, ["G_best_val.pt", "G_final.pt"]
+    if model.endswith("_final"):
+        base, files = model[: -len("_final")], ["G_final.pt"]
+    if base.startswith("pyramidp2p"):
+        files = ["G_final.pt"]  # the baseline's reported model is the last epoch
+    rel = CKPTS.get(base, f"checkpoints/{base}_seed42")
+    for f in files:
+        for c in (root / rel / f, root / "results" / rel / f):
+            if c.exists():
+                return c
+    return None
+
+
+def match_size(img: np.ndarray | None, ref: np.ndarray) -> np.ndarray | None:
+    """Resize a full-size BCI image to the generated image's size (models trained on the 512 px light copy)."""
+    if img is None or img.shape[:2] == ref.shape[:2]:
+        return img
+    return np.asarray(Image.fromarray(img).resize(ref.shape[1::-1], Image.LANCZOS))

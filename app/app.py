@@ -22,24 +22,19 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "app")]
 
-from demo_utils import draw_blocks, overlay, recheck_blocks, slider_html  # noqa: E402
+from demo_utils import CKPTS, draw_blocks, find_ckpt_in, match_size, overlay, recheck_blocks, slider_html  # noqa: E402
 from her2vs.data.bci import HER2_LEVELS  # noqa: E402
 from her2vs.data.dataset import load_rgb  # noqa: E402
 from her2vs.data.stain import tissue_mask  # noqa: E402
 from her2vs.utils import load_config, resolve  # noqa: E402
 
 PRE = ROOT / "results" / "precomputed"
-CKPTS = {"asp": "checkpoints/asp_seed42/G_final.pt", "asp_light": "checkpoints/asp_light_seed42/G_final.pt",
-         "pyramidp2p": "checkpoints/pyramidp2p_local_seed42/G_final.pt"}
 
 
 def find_ckpt(model: str) -> Path | None:
-    """Generator weights: local training output, or the copy shipped inside the Kaggle results zip."""
-    rel = CKPTS.get(model, f"checkpoints/{model}_seed42/G_final.pt")
-    for c in (ROOT / rel, ROOT / "results" / rel):
-        if c.exists():
-            return c
-    return None
+    return find_ckpt_in(ROOT, model)
+
+
 CLF = ROOT / "checkpoints" / "her2_classifier" / "best.pt"
 
 st.set_page_config(page_title="HER2 virtual staining (research prototype)", layout="wide")
@@ -181,6 +176,8 @@ if mode.startswith("Test"):
     he = load_rgb(Path(row.raw_root) / row.he_path)
     real_ihc = load_rgb(Path(row.raw_root) / row.ihc_path)
     fake = load_rgb(PRE / model / "test" / name)
+    resized = he.shape[:2] != fake.shape[:2]
+    he, real_ihc = match_size(he, fake), match_size(real_ihc, fake)
     npz = PRE / model / "test_uncertainty" / (name.rsplit(".", 1)[0] + ".npz")
     maps = dict(np.load(npz)) if npz.exists() else None
     gp, rp = predictions(model), predictions("real")
@@ -189,7 +186,8 @@ if mode.startswith("Test"):
     meta = json_or_none(f"results/precomputed/{model}/test_uncertainty/meta.json")
     live_info = ("Precomputed offline: generated IHC, uncertainty "
                  f"({meta['samples_per_image']} samples per image)" if meta else "Precomputed offline: generated IHC") + \
-                (", HER2 score" if gen_row is not None else "") + ". Computed now: overlays and boxes only."
+                (", HER2 score" if gen_row is not None else "") + ". Computed now: overlays and boxes only." +                 (f" H&E and real IHC downsampled to {fake.shape[0]} px to match this model (trained on the "
+                 "512 px light copy, half the magnification)." if resized else "")
 else:
     ckpt = find_ckpt(model)
     if ckpt is None:
@@ -202,11 +200,17 @@ else:
         st.info("Upload an H&E image to run the model live.")
         st.stop()
     img = Image.open(up).convert("RGB")
-    s = min(1024, (min(img.size) // 256) * 256)
-    if s < 256:
-        st.warning("Image too small (needs at least 256 px).")
+    # a model trained on the 512 px light copy expects half the BCI magnification: the upload
+    # (assumed at BCI's ~0.46 um/px) is downsampled by 1024 / training image size
+    train_px = load_generator(str(ckpt))[1].get("data_image_size", 1024)
+    step = 256 * 1024 // train_px  # crop side must give at least one 256 px tile after downsampling
+    s = min(1024, (min(img.size) // step) * step)
+    if s < step:
+        st.warning(f"Image too small (needs at least {step} px).")
         st.stop()
     he = np.asarray(img.crop(((img.width - s) // 2, (img.height - s) // 2, (img.width + s) // 2, (img.height + s) // 2)))
+    if train_px < 1024:
+        he = np.asarray(Image.fromarray(he).resize((s * train_px // 1024,) * 2, Image.LANCZOS))
     with st.spinner("Running generator and uncertainty sampling..."):
         cfg_tile = json_or_none(f"results/{model}/summary_test.json") or {}
         fake, maps, secs = run_live(he, str(ckpt), mc, cfg_tile.get("tile") or None)

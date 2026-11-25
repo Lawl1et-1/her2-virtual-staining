@@ -31,3 +31,19 @@ def test_slider_html_embeds_both_images():
     a = np.zeros((32, 32, 3), np.uint8)
     h = slider_html(a, a + 255, "H&E", "generated")
     assert h.count("data:image/jpeg;base64,") == 2 and 'type="range"' in h
+
+
+def test_find_ckpt_prefers_val_selected_and_results_copy(tmp_path):
+    from demo_utils import find_ckpt_in, match_size
+    run = tmp_path / "results" / "checkpoints" / "asp_light_seed42"  # layout of the Kaggle results zip
+    run.mkdir(parents=True)
+    (run / "G_final.pt").write_bytes(b"x")
+    assert find_ckpt_in(tmp_path, "asp_light") == run / "G_final.pt"       # fallback when no selection
+    (run / "G_best_val.pt").write_bytes(b"x")
+    assert find_ckpt_in(tmp_path, "asp_light") == run / "G_best_val.pt"    # the model evaluated on test
+    assert find_ckpt_in(tmp_path, "asp_light_final") == run / "G_final.pt"  # last-epoch comparison
+    assert find_ckpt_in(tmp_path, "asp") is None
+    # full-size real images are shown at the light model's size
+    big, small = np.zeros((1024, 1024, 3), np.uint8), np.zeros((512, 512, 3), np.uint8)
+    assert match_size(big, small).shape == (512, 512, 3) and match_size(None, small) is None
+    assert match_size(small, small) is small

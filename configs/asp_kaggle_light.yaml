@@ -43,8 +43,12 @@ train:
   max_hours: 11.0                    # stop cleanly before the 12 h Kaggle limit
 
 eval:
-  every_epochs: 5
-  n_val_images: 64
+  every_epochs: 2                    # cheap on the light copy: 20 checkpoints to choose from
+  n_val_images: 200                  # spread evenly over the 390 val images
+  select: kid                        # G_best_val.pt = lowest val KID. Fixed before training: Phase 2 showed
+                                     # block DAB error is flat over training and picked a near-blank output
+  tile: 256                          # val inference = test inference: tiles of the training crop, 50% overlap
+  overlap: 0.5
 
 uncertainty:
   mc_samples: 8                      # MC Dropout passes per TTA view

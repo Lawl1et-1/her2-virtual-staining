@@ -77,11 +77,12 @@ class DistributionMetrics:
     at this N and is reported only for comparison with the literature.
     """
 
-    def __init__(self, device: str = "cuda", kid_subset: int = 100):
+    def __init__(self, device: str = "cuda", kid_subset: int = 100, fid: bool = True):
         from torchmetrics.image.fid import FrechetInceptionDistance
         from torchmetrics.image.kid import KernelInceptionDistance
 
-        self.fid = FrechetInceptionDistance(feature=2048, normalize=False).to(device)
+        # fid=False: KID only (checkpoint selection on a few hundred val images, where FID is meaningless)
+        self.fid = FrechetInceptionDistance(feature=2048, normalize=False).to(device) if fid else None
         self.kid = KernelInceptionDistance(subset_size=kid_subset, normalize=False).to(device)
         self.device = device
         self.kid_subset = kid_subset
@@ -96,6 +97,8 @@ class DistributionMetrics:
         f = self._to_uint8_tensor(fakes).to(self.device)
         r = self._to_uint8_tensor(reals).to(self.device)
         for m in (self.fid, self.kid):
+            if m is None:
+                continue
             m.update(r, real=True)
             m.update(f, real=False)
 
@@ -103,4 +106,7 @@ class DistributionMetrics:
         # KID needs subset_size < n; only matters for small debug runs
         self.kid.subset_size = min(self.kid_subset, self.n - 1)
         kid_mean, kid_std = self.kid.compute()
-        return {"fid": float(self.fid.compute()), "kid": float(kid_mean), "kid_std": float(kid_std)}
+        out = {"kid": float(kid_mean), "kid_std": float(kid_std)}
+        if self.fid is not None:
+            out = {"fid": float(self.fid.compute()), **out}
+        return out

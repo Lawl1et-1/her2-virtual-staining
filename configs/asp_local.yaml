@@ -46,7 +46,11 @@ train:
 
 eval:
   every_epochs: 5
-  n_val_images: 64
+  n_val_images: 200                  # spread evenly over the 390 val images
+  select: kid                        # G_best_val.pt = lowest val KID. Fixed before training: Phase 2 showed
+                                     # block DAB error is flat over training and picked a near-blank output
+  tile: 512                          # val inference = test inference: tiles of the training crop, 50% overlap
+  overlap: 0.5
 
 uncertainty:
   mc_samples: 8                      # MC Dropout passes per TTA view

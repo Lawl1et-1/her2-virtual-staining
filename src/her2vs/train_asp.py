@@ -20,14 +20,54 @@ import pandas as pd
 import torch
 from torch.utils.data import DataLoader, Subset
 
-from her2vs.data.dataset import PairedBCIDataset
+from her2vs.data.dataset import PairedBCIDataset, load_rgb, to_image
+from her2vs.eval.metrics import DistributionMetrics, block_dab_error, psnr, ssim
+from her2vs.inference import predict_tiled
 from her2vs.models.asp import (GaussPyramidL1, PatchNCELoss, PatchSampleF, UnconditionalD, asp_weight_p, encode,
                                feature_channels, nce_layer_ids, nce_loss)
 from her2vs.models.losses import GANLoss
 from her2vs.models.networks import init_weights
 from her2vs.train_pix2pix import (ETA_EPOCHS, atomic_save, build_generator, check_finite, eta_h, lr_factor,
-                                  save_samples, use_amp, validate)
+                                  save_samples, use_amp)
 from her2vs.utils import deep_update, load_config, resolve, seed_everything
+
+
+@torch.no_grad()
+def validate_asp(G, val_ds, device, n: int, amp: bool, tile: int | None, overlap: float = 0.5,
+                 kid: bool = True) -> dict:
+    """Val metrics for checkpoint selection, with the same tiled inference as the test evaluation.
+
+    Phase 2 showed that block DAB error is flat over training (its best value was a
+    near-blank epoch-5 output), so it cannot select checkpoints; KID is used instead.
+    Images are spread evenly over the val split so every HER2 level is represented.
+    """
+    G.eval()
+    idx = np.unique(np.linspace(0, len(val_ds) - 1, min(n, len(val_ds))).round().astype(int))
+    dist = DistributionMetrics(device=str(device), fid=False) if kid else None
+    rows, fb, rb = [], [], []
+    for i in idx:
+        item = val_ds[int(i)]
+        fake_t = predict_tiled(G, item["he"][None].to(device), tile or None, overlap=overlap, amp=amp)[0]
+        f, r, h = to_image(fake_t), to_image(item["ihc"]), to_image(item["he"])
+        rows.append({"psnr": psnr(f, r), "ssim": ssim(f, r), "dab_block_mae": block_dab_error(f, r, h)["dab_block_mae"]})
+        if dist is not None:
+            fb.append(f); rb.append(r)
+            if len(fb) == 16:
+                dist.update(fb, rb); fb, rb = [], []
+    out = pd.DataFrame(rows).mean().to_dict()
+    if dist is not None:
+        if fb:
+            dist.update(fb, rb)
+        out.update(dist.compute())
+    out["n_val"] = int(len(idx))
+    G.train()
+    return out
+
+
+def is_better(val: dict, best: float, criterion: str) -> tuple[bool, float]:
+    """Lower is better for both criteria ('kid' or 'dab_block_mae')."""
+    v = float(val[criterion])
+    return v < best, v
 
 
 def main() -> None:
@@ -65,6 +105,9 @@ def main() -> None:
     root = resolve(dcfg["paths"]["raw_root"])
     train_ds = PairedBCIDataset(index, root, "train", dcfg, train=True, seed=cfg["seed"])
     val_ds = PairedBCIDataset(index, root, "val", dcfg, train=False)
+    # stored in every checkpoint: 512 = light copy (half magnification); the demo rescales uploads to match
+    cfg["data_image_size"] = int(load_rgb(root / train_ds.df.iloc[0]["he_path"]).shape[0])
+    print(f"training images: {cfg['data_image_size']} px ({'light copy' if cfg['data_image_size'] < 1024 else 'full size'})")
 
     G = build_generator(mcfg).to(device)
     init_weights(G)
@@ -80,6 +123,9 @@ def main() -> None:
     nce_crit = PatchNCELoss(lcfg["nce_T"])
     gp_loss = GaussPyramidL1(lcfg["gp_weights"]).to(device)
     n_const, n_decay = tcfg["decay_from_epoch"], tcfg["epochs"] - tcfg["decay_from_epoch"]
+    ecfg = cfg["eval"]
+    criterion = ecfg.get("select", "kid")  # checkpoint-selection metric, fixed before training
+    val_tile = ecfg.get("tile", dcfg["patch"]["train_size"])  # 0 = full image; default = training crop size
 
     start_epoch, start_iter, step, best_val = 0, 0, 0, float("inf")
     latest = run_dir / "latest.pt"
@@ -166,14 +212,17 @@ def main() -> None:
             if (epoch + 1) % tcfg["keep_every_epochs"] == 0:
                 torch.save({"G": G.state_dict(), "epoch": epoch + 1, "config": cfg}, run_dir / f"G_epoch{epoch + 1:03d}.pt")
             if (epoch + 1) % cfg["eval"]["every_epochs"] == 0:
-                val = validate(G, val_ds, device, cfg["eval"]["n_val_images"], amp)
-                val.update(epoch=epoch + 1, step=step)
+                val = validate_asp(G, val_ds, device, ecfg["n_val_images"], amp, val_tile, ecfg.get("overlap", 0.5),
+                                   kid=criterion == "kid" or ecfg.get("kid", True))
+                val.update(epoch=epoch + 1, step=step, criterion=criterion)
                 with open(run_dir / "val_log.jsonl", "a") as f:
                     f.write(json.dumps(val) + "\n")
                 print(f"val epoch {epoch + 1}: {val}", flush=True)
-                if val["dab_block_mae"] < best_val:
-                    best_val = val["dab_block_mae"]
+                better, v = is_better(val, best_val, criterion)
+                if better:
+                    best_val = v
                     torch.save({"G": G.state_dict(), "epoch": epoch + 1, "val": val, "config": cfg}, run_dir / "G_best_val.pt")
+                    print(f"new best val {criterion} {v:.4f} at epoch {epoch + 1} -> G_best_val.pt", flush=True)
             checkpoint(epoch + 1, 0)
             pos = (epoch + 1, 0)
         return False

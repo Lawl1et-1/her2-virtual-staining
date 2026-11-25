@@ -120,6 +120,9 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--tile", type=int, default=0, help="same meaning as in evaluate_translation; use the same value")
     ap.add_argument("--overlap", type=float, default=0.5, help="same meaning as in evaluate_translation")
+    ap.add_argument("--resume", action="store_true",
+                    help="skip images whose map already exists (Kaggle: continue in the next session). "
+                         "Only use with the same checkpoint and settings")
     args = ap.parse_args()
 
     device = torch.device(os.environ.get("HER2VS_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -141,9 +144,12 @@ def main() -> None:
             "samples_per_image": len(gens) * len(tta) * (mc if mc > 1 else 1)}
     t0 = time.time()
     for i in tqdm(range(n), desc="uncertainty", mininterval=10):
+        dst = out_dir / (ds.df.iloc[i]["name"].rsplit(".", 1)[0] + ".npz")
+        if args.resume and dst.exists() and dst.stat().st_size > 0:
+            continue
         item = ds[i]
         samples = sample_outputs(gens, item["he"][None].to(device), tta, mc, amp, tile=args.tile or None, overlap=args.overlap)
-        np.savez_compressed(out_dir / (item["name"].rsplit(".", 1)[0] + ".npz"), **uncertainty_maps(samples))
+        np.savez_compressed(dst, **uncertainty_maps(samples))
     meta["sec_per_image"] = round((time.time() - t0) / max(n, 1), 3)
     with open(out_dir / "meta.json", "w") as f:
         json.dump(meta, f, indent=2)

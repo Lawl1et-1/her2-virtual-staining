@@ -87,3 +87,29 @@ def test_tiled_inference_matches_full_for_pointwise_model():
     with torch.no_grad():
         assert torch.allclose(predict_tiled(G, x, 32), G(x), atol=1e-5)
         assert torch.allclose(predict_tiled(G, x, None), G(x))
+
+
+class _TinyVal(torch.utils.data.Dataset):
+    """Stands in for PairedBCIDataset(train=False): tensors in [-1, 1]."""
+    def __init__(self, n=5, size=64):
+        g = torch.Generator().manual_seed(0)
+        self.items = [{"he": torch.rand(3, size, size, generator=g) * 2 - 1,
+                       "ihc": torch.rand(3, size, size, generator=g) * 2 - 1, "name": f"{i}.png"} for i in range(n)]
+
+    def __len__(self):
+        return len(self.items)
+
+    def __getitem__(self, i):
+        return self.items[i]
+
+
+def test_validate_asp_tiled_and_selection():
+    from her2vs.train_asp import is_better, validate_asp
+    G = small_G()
+    G.train()
+    out = validate_asp(G, _TinyVal(), "cpu", n=3, amp=False, tile=32, overlap=0.5, kid=False)
+    assert out["n_val"] == 3 and {"psnr", "ssim", "dab_block_mae"} <= set(out)
+    assert G.training  # back in training mode afterwards
+    # lower is better; inf start always improves
+    assert is_better({"kid": 0.2}, float("inf"), "kid") == (True, 0.2)
+    assert is_better({"kid": 0.3}, 0.2, "kid")[0] is False
