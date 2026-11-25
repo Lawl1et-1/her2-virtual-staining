@@ -29,7 +29,7 @@ This rebuilds `kaggle_upload/her2vs_code.zip` from the current commit. It refuse
 
 ## 2. Create the notebook
 
-1. Create → **New Notebook** → File → **Import Notebook** → choose `notebooks/03_train_asp.ipynb`.
+1. Open the `03_train_asp` notebook already in your account (Your Work → Code → Edit) → File → **Import Notebook** → choose the new `notebooks/03_train_asp.ipynb`. This replaces the old version, which cloned `main` and picked checkpoints by DAB error. With no existing notebook: Create → New Notebook, then the same import.
 2. Right panel → **Add Input** → Your Datasets → add **bci-light512** and **her2vs-code**.
 3. Right panel → Session options:
    - **Accelerator: GPU T4 x1** (P100 also works; T4 has fp16 tensor cores);
