@@ -9,11 +9,11 @@ The project trains a model that turns an H&E image of breast cancer tissue into 
 | Part | Where | Status |
 |---|---|---|
 | Data index, splits, exploration (Phase 1) | `data/`, `src/her2vs/data/`, `PHASE1_REPORT.md` | done |
-| Baseline: Pyramid Pix2Pix (Phase 2) | `src/her2vs/train_pix2pix.py`, `configs/pyramidp2p*.yaml` | trained locally to epoch 40, evaluation pending |
+| Baseline: Pyramid Pix2Pix (Phase 2) | `src/her2vs/train_pix2pix.py`, `configs/pyramidp2p*.yaml` | trained locally (100 epochs), evaluated: see `PHASE2_REPORT.md` (weak: generated images lose the HER2 level) |
 | Main model: ASP + dropout (Phase 3) | `src/her2vs/train_asp.py`, `src/her2vs/models/asp.py`, `notebooks/03_train_asp.ipynb` | code ready, Kaggle training pending |
 | Uncertainty: MC Dropout x test-time flips, optional 3-model ensemble | `src/her2vs/uncertainty.py` | code ready |
-| Does uncertainty flag errors? (Phase 3) | `src/her2vs/eval/uncertainty_analysis.py` | code ready, results pending |
-| HER2 score from the generated image (Phase 4) | `src/her2vs/classifier.py`, `configs/classifier.yaml` | code ready, results pending |
+| Does uncertainty flag errors? (Phase 3) | `src/her2vs/eval/uncertainty_analysis.py` | run on the baseline (flip-only uncertainty: does NOT predict error); ASP pending |
+| HER2 score from the generated image (Phase 4) | `src/her2vs/classifier.py`, `configs/classifier.yaml` | trained on real IHC; baseline outputs score at chance; ASP pending |
 | Demo (Phase 5) | `app/app.py` | runs on precomputed results |
 
 Results will be added to this README only once they have been measured, including the ones that turn out negative.

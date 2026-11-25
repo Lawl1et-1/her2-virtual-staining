@@ -77,7 +77,16 @@ AURG is the area between the random and the uncertainty sparsification curves: h
 - This is what one would expect from flip-only uncertainty on a collapsed model, which gives near-blank outputs consistently under every flip. It does not tell us how MC Dropout on ASP will behave. It does show that the analysis catches a useless map instead of reporting it as a success.
 
 ## Inference tiling
-Tiled inference was chosen on val for block DAB error, but the example figures show visible tile seams. Each tile is normalised on its own, and the 25% Hann-blended overlap is too narrow to hide brightness differences between tiles. A val comparison with 50% overlap is in `results/pyramidp2p_val_t256_ov50/`; see the note below once it has run.
+Tiled inference was chosen on val for block DAB error, but the example figures show visible tile seams. Each tile is normalised on its own, and the 25% Hann-blended overlap is too narrow to hide brightness differences between tiles. On val (final checkpoint, 256 tiles), 50% overlap compared with 25%:
+
+| overlap | block DAB error | PSNR | SSIM | KID | FID |
+|---|---|---|---|---|---|
+| 25% | 0.0181 | 16.54 | 0.474 | 0.189 | 229.7 |
+| 50% | 0.0182 | 16.64 | 0.484 | **0.139** | **190.4** |
+
+The DAB error is the same, while realism is clearly better and the square seams disappear visually. 50% is now the default for the baseline, ASP and the demo.
+
+**The test numbers in the tables above were computed with 25% overlap.** Those outputs are kept in `results/*_ov25/` and `results/classifier/ov25_*`. The test evaluation, classifier predictions and uncertainty are being re-run with 50% overlap via `scripts/after_baseline.sh`. The tables will be updated when that run finishes.
 
 ## Consequences for the main model (ASP, Phase 3)
 - ASP uses contrastive and supervised PatchNCE losses, which are less dependent on a fragile GAN balance.
