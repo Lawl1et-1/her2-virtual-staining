@@ -6,7 +6,7 @@
 
 **Branches:**
 - Work happens on `night-work`; `main` is behind and is never pushed to directly.
-- Remote `origin/night-work` is at `75a04fd`. Local `night-work` has unpushed commits; push only after Rayan confirms.
+- `origin/night-work` was pushed on 2026-11-26 at 00:40 (Rayan authorized pushes to `night-work` for the overnight session). Identity checked before the push: git user Rayan, GitHub account Lawl1et-1. `main` is untouched.
 
 ## Per phase
 
@@ -46,7 +46,7 @@ Nothing runs locally. The baseline 50%-overlap rerun (`scripts/after_baseline.sh
 4. **Demo with ASP:** the "how to read" panel, curated cases, comparison row and model card are done. What remains needs ASP's results: check the light-copy display, and the side-by-side baseline vs ASP on the typical cases.
 5. **Only if ASP's MC Dropout uncertainty is weak:** the 3-model ensemble (`ensemble.enabled: true`, 2–3 more Kaggle sessions).
 6. **Final README and figures,** then merge `night-work` into `main` once Rayan confirms.
-7. Optional: rebuild `kaggle_upload/her2vs_code.zip` (`python scripts/make_kaggle_code.py`) and upload it as a new version of `her2vs-code`. Needed only if a resume should also carry the newer evaluation code. Training is unaffected.
+7. Optional: `kaggle_upload/her2vs_code.zip` is already rebuilt locally from `a27f72c` (not uploaded). Upload it as a new version of `her2vs-code`. Needed only if a resume should also carry the newer evaluation code. Training is unaffected.
 
 ## Decisions log
 
