@@ -262,6 +262,20 @@ else:
     name = up.name
     live_info = f"Computed live in {secs:.1f} s ({2 * mc} samples, centre {s}x{s} crop). No real IHC available for uploads."
 
+if mode.startswith("Test") and maps is None:
+    # no precomputed map for this image: compute the real one on demand instead of showing a fake placeholder
+    key = f"unc::{model}::{name}"
+    ckpt = find_ckpt(model)
+    if key in st.session_state:
+        maps, secs = st.session_state[key]
+        live_info += f" Uncertainty computed now in {secs:.0f} s (16 samples)."
+    elif ckpt is not None and st.sidebar.button("Compute the uncertainty map for this image"):
+        with st.spinner("MC Dropout x flip sampling (a few seconds on GPU, ~1 min on CPU)..."):
+            cfg_tile = json_or_none(f"results/{model}/summary_test.json") or {}
+            _, maps, secs = run_live(he, str(ckpt), 8, cfg_tile.get("tile") or None)
+        st.session_state[key] = (maps, secs)
+        live_info += f" Uncertainty computed now in {secs:.0f} s (16 samples)."
+
 with st.sidebar:
     st.header("Uncertainty display")
     alpha = st.slider("Overlay opacity", 0.0, 1.0, 0.5, 0.05)
@@ -278,8 +292,9 @@ else:
     st.subheader(name)
 st.caption(live_info)
 tissue = tissue_mask(he)
-thr = global_threshold(model, q) if mode.startswith("Test") else (
-    float(np.percentile(maps["unc_dab_block"], q)) if maps is not None else None)
+thr = global_threshold(model, q) if mode.startswith("Test") else None
+if thr is None and maps is not None:  # no test-set reference: threshold within this image
+    thr = float(np.percentile(maps["unc_dab_block"], q))
 
 c1, c2 = st.columns([3, 2])
 with c1:
@@ -333,7 +348,9 @@ if maps is not None:
                    + (f"Evaluation: {ua_v['verdict']}" if ua_v else "Whether uncertainty predicts error has not been evaluated for this model yet."))
 else:
     with c3:
-        st.info("No uncertainty map for this image.")
+        st.info("No uncertainty map precomputed for this image. "
+                + ("Use **Compute the uncertainty map for this image** in the sidebar." if find_ckpt(model) is not None
+                   else "Its generator weights are not on this machine, so it cannot be computed here."))
 with c5:
     if real_ihc is not None:
         st.markdown("**Real IHC** (adjacent section, not cell-aligned)")

@@ -47,3 +47,25 @@ def test_classifier_metrics_and_temperature():
     logits = np.eye(4)[y] * 10 + rng.normal(0, 1, (100, 4))  # overconfident
     logits[:30] = np.roll(logits[:30], 1, axis=1)             # 30% wrong
     assert fit_temperature(logits, y) > 1.5
+
+
+def test_per_level_metrics_and_uncertainty_link():
+    from her2vs.classifier import HER2_LEVELS, uncertainty_link
+    rng = np.random.default_rng(4)
+    y = np.repeat(np.arange(4), 50)
+    pred = y.copy(); pred[::4] = (y[::4] + 1) % 4          # 25% wrong, spread over levels
+    m = metrics(y, np.eye(4)[pred] * 0.9 + 0.025)
+    assert set(m["per_level"]) == set(HER2_LEVELS)
+    assert all(abs(m["per_level"][l]["recall"] - (pred[y == i] == i).mean()) < 1e-9 and m["per_level"][l]["n"] == 50
+               for i, l in enumerate(HER2_LEVELS))
+    wrong = pred != y
+    q = pd.DataFrame({"label": y, "pred": pred, "confidence": rng.random(200),
+                      "unc": wrong + rng.normal(0, 0.3, 200)})   # informative uncertainty
+    link = uncertainty_link(q)
+    assert link["auroc_unc_detects_wrong"] > 0.9 and link["mannwhitney_p_one_sided"] < 1e-6
+    assert len(link["auroc_unc_per_level"]) == 4
+    t = link["error_rate_by_uncertainty_tercile"]
+    assert t["high"] > t["low"]
+    q["unc"] = rng.random(200)                                  # uninformative
+    assert abs(uncertainty_link(q)["auroc_unc_detects_wrong"] - 0.5) < 0.15
+    assert uncertainty_link(q.assign(pred=q.label)) is None      # nothing wrong -> no link

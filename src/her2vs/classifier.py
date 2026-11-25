@@ -106,8 +106,12 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray) -> float:
 
 
 def metrics(y: np.ndarray, prob: np.ndarray) -> dict:
-    from sklearn.metrics import balanced_accuracy_score, cohen_kappa_score, confusion_matrix, f1_score
+    from sklearn.metrics import (balanced_accuracy_score, cohen_kappa_score, confusion_matrix, f1_score,
+                                 precision_recall_fscore_support)
     pred = prob.argmax(1)
+    pr, rc, f1s, sup = precision_recall_fscore_support(y, pred, labels=range(len(HER2_LEVELS)), zero_division=0)
+    per_level = {l: {"n": int(sup[i]), "recall": float(rc[i]), "precision": float(pr[i]), "f1": float(f1s[i])}
+                 for i, l in enumerate(HER2_LEVELS)}
     conf = prob.max(1)
     # expected calibration error, 10 equal-width bins
     bins = np.linspace(0, 1, 11)
@@ -117,7 +121,7 @@ def metrics(y: np.ndarray, prob: np.ndarray) -> dict:
             "macro_f1": float(f1_score(y, pred, average="macro")),
             "quadratic_kappa": float(cohen_kappa_score(y, pred, weights="quadratic")),
             "within_one_level": float((abs(pred - y) <= 1).mean()), "ece": float(ece),
-            "mean_confidence": float(conf.mean()),
+            "mean_confidence": float(conf.mean()), "per_level": per_level,
             "confusion": confusion_matrix(y, pred, labels=range(len(HER2_LEVELS))).tolist()}
 
 
@@ -233,11 +237,36 @@ def image_uncertainty(gen: str, split: str, names) -> pd.Series:
     return pd.Series(vals)
 
 
+def uncertainty_link(q: pd.DataFrame) -> dict | None:
+    """Does image-level uncertainty flag misclassified generated images?
+
+    q has columns label, pred, confidence and unc (mean DAB uncertainty), one row per image.
+    AUROC 0.5 means the uncertainty ranks wrong and right images no better than chance.
+    """
+    from scipy.stats import mannwhitneyu
+    from sklearn.metrics import roc_auc_score
+    q = q.assign(wrong=q["pred"] != q["label"])
+    if not (q["wrong"].any() and (~q["wrong"]).any()):
+        return None
+    u = mannwhitneyu(q.loc[q.wrong, "unc"], q.loc[~q.wrong, "unc"], alternative="greater")
+    return {
+        "n_wrong": int(q.wrong.sum()), "n_right": int((~q.wrong).sum()),
+        "median_unc_wrong": float(q.loc[q.wrong, "unc"].median()), "median_unc_right": float(q.loc[~q.wrong, "unc"].median()),
+        "auroc_unc_detects_wrong": float(roc_auc_score(q.wrong, q.unc)),
+        "auroc_low_confidence_detects_wrong": float(roc_auc_score(q.wrong, -q.confidence)),
+        "mannwhitney_p_one_sided": float(u.pvalue),
+        # within each true level, since uncertainty differs by level (3+ is browner)
+        "auroc_unc_per_level": {HER2_LEVELS[l]: float(roc_auc_score(g.wrong, g.unc))
+                                for l, g in q.groupby("label") if g.wrong.nunique() == 2},
+        "error_rate_by_uncertainty_tercile": {
+            t: float(g.wrong.mean()) for t, g in q.groupby(pd.qcut(q.unc.rank(method="first"), 3,
+                                                                   labels=["low", "mid", "high"]), observed=True)}}
+
+
 def report(args) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from scipy.stats import mannwhitneyu
     res = PROJECT_ROOT / "results" / "classifier"
     out = {}
     fig, axes = plt.subplots(1, 2, figsize=(9, 4))
@@ -267,18 +296,9 @@ def report(args) -> None:
     unc = image_uncertainty(args.gen, args.split, p["name"])
     p["unc"] = p["name"].map(unc)
     q = p.dropna(subset=["unc"])
-    if q["wrong"].any() and (~q["wrong"]).any():
-        u = mannwhitneyu(q.loc[q.wrong, "unc"], q.loc[~q.wrong, "unc"], alternative="greater")
-        from sklearn.metrics import roc_auc_score
-        out["misclassified_vs_uncertainty"] = {
-            "n_wrong": int(q.wrong.sum()), "n_right": int((~q.wrong).sum()),
-            "median_unc_wrong": float(q.loc[q.wrong, "unc"].median()), "median_unc_right": float(q.loc[~q.wrong, "unc"].median()),
-            "auroc_unc_detects_wrong": float(roc_auc_score(q.wrong, q.unc)),
-            "auroc_low_confidence_detects_wrong": float(roc_auc_score(q.wrong, -q.confidence)),
-            "mannwhitney_p_one_sided": float(u.pvalue)}
-        # within each true level, since uncertainty differs by level (3+ is browner)
-        out["misclassified_vs_uncertainty"]["auroc_unc_per_level"] = {
-            HER2_LEVELS[l]: float(roc_auc_score(g.wrong, g.unc)) for l, g in q.groupby("label") if g.wrong.nunique() == 2}
+    link = uncertainty_link(q)
+    if link is not None:
+        out["misclassified_vs_uncertainty"] = link
         fig, ax = plt.subplots(figsize=(4.5, 3.5))
         ax.boxplot([q.loc[~q.wrong, "unc"], q.loc[q.wrong, "unc"]], tick_labels=["correct", "misclassified"])
         ax.set_ylabel("mean DAB uncertainty"); ax.set_title(f"HER2 score on generated IHC ({args.gen})", fontsize=9)
