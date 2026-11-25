@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 PY=${PY:-.venv/Scripts/python}
 CK=${1:-checkpoints/pyramidp2p_local_seed42/G_final.pt}
 
-# 1. inference mode for the baseline, chosen on VAL (never on test)
+# 1. inference mode for the baseline, chosen on VAL (never on test).
+#    Tile overlap (default 0.5) was also chosen on val: 0.25 left seams, val KID 0.189 vs 0.139.
 for T in 0 256; do
   [ -f results/pyramidp2p_val_t$T/summary_val.json ] || \
     $PY -m her2vs.evaluate_translation --ckpt "$CK" --name pyramidp2p_val_t$T --split val --tile $T --no-fid
@@ -35,6 +36,7 @@ echo "baseline inference: tile=$TILE (lower val block DAB error)"
   $PY -m her2vs.classifier predict --ckpt checkpoints/her2_classifier/best.pt --split test --source real
 [ -f results/classifier/pred_pyramidp2p_test.csv ] || \
   $PY -m her2vs.classifier predict --ckpt checkpoints/her2_classifier/best.pt --split test --source pyramidp2p
+[ -f results/classifier/pred_pyramidp2p_ep30_test.csv ] ||   $PY -m her2vs.classifier predict --ckpt checkpoints/her2_classifier/best.pt --split test --source pyramidp2p_ep30
 
 # 4. baseline uncertainty: no dropout in the baseline, so test-time augmentation only (8 dihedral views).
 #    Gives the demo real maps before ASP exists and runs the Phase 3 analysis end to end.

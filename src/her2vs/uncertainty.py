@@ -76,7 +76,7 @@ def load_generators(paths: list[str], device) -> tuple[list[nn.Module], dict]:
 
 @torch.no_grad()
 def sample_outputs(gens, he: torch.Tensor, tta: list[int], mc_samples: int, amp: bool, batch: int = 4,
-                   tile: int | None = None, overlap: float = 0.25) -> torch.Tensor:
+                   tile: int | None = None, overlap: float = 0.5) -> torch.Tensor:
     """Returns S x 3 x H x W samples in [-1, 1] (float32, on CPU)."""
     outs = []
     for G in gens:
@@ -119,7 +119,7 @@ def main() -> None:
     ap.add_argument("--tta", type=int, nargs="*", default=None, help="dihedral ids, e.g. 0 4")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--tile", type=int, default=0, help="same meaning as in evaluate_translation; use the same value")
-    ap.add_argument("--overlap", type=float, default=0.25, help="same meaning as in evaluate_translation")
+    ap.add_argument("--overlap", type=float, default=0.5, help="same meaning as in evaluate_translation")
     args = ap.parse_args()
 
     device = torch.device(os.environ.get("HER2VS_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu"))

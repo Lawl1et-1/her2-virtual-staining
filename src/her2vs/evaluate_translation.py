@@ -75,7 +75,7 @@ def main() -> None:
     ap.add_argument("--tile", type=int, default=0,
                     help="0 = full-image inference; N = overlapping NxN tiles (e.g. the training crop size). "
                          "Choose on the val split, then use the same value on test.")
-    ap.add_argument("--overlap", type=float, default=0.25, help="fraction shared by neighbouring tiles (tiled mode only)")
+    ap.add_argument("--overlap", type=float, default=0.5, help="fraction shared by neighbouring tiles (tiled mode only)")
     args = ap.parse_args()
 
     ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)

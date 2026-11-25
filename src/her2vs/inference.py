@@ -27,12 +27,12 @@ def _window(tile: int, device, dtype) -> torch.Tensor:
     return torch.outer(w, w)[None, None]
 
 
-def predict_tiled(G, x: torch.Tensor, tile: int | None, overlap: float = 0.25, batch: int = 8,
+def predict_tiled(G, x: torch.Tensor, tile: int | None, overlap: float = 0.5, batch: int = 8,
                   amp: bool = False) -> torch.Tensor:
     """x: N x 3 x H x W in [-1, 1]. Returns N x 3 x H x W (float32).
 
     tile=None or tile >= H, W: single full-image pass.
-    overlap: fraction of the tile shared by neighbours (0.25 -> 1024 image in 5x5 tiles of 256).
+    overlap: fraction of the tile shared by neighbours (0.5 -> 1024 image in 7x7 tiles of 256; chosen on val: 0.25 left visible seams, val KID 0.189 vs 0.139).
     """
     N, _, H, W = x.shape
     if tile is None or (tile >= H and tile >= W):

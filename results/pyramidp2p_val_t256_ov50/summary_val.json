@@ -1,0 +1,38 @@
+{
+  "n": 390,
+  "ckpt": "checkpoints/pyramidp2p_local_seed42/G_final.pt",
+  "epoch": 100,
+  "tile": 256,
+  "overlap": 0.5,
+  "model": {
+    "psnr": 16.6367,
+    "ssim": 0.4839,
+    "dab_block_mae": 0.0182,
+    "dab_mean_corr": 0.4109
+  },
+  "control_same_level_real_ihc": {
+    "psnr": 15.6948,
+    "ssim": 0.4031,
+    "dab_block_mae": 0.0225,
+    "dab_mean_corr": 0.2887
+  },
+  "well_corresponding_threshold_ncc_s32": 0.3783,
+  "n_well_corresponding": 132,
+  "model_well_corresponding": {
+    "psnr": 16.8826,
+    "ssim": 0.5367,
+    "dab_block_mae": 0.0159,
+    "dab_mean_corr": 0.4685
+  },
+  "per_level_dab_block_mae": {
+    "0": 0.0058,
+    "1+": 0.0093,
+    "2+": 0.0144,
+    "3+": 0.0337
+  },
+  "distribution": {
+    "fid": 190.41188,
+    "kid": 0.13945,
+    "kid_std": 0.00742
+  }
+}
