@@ -73,12 +73,17 @@ The baseline has no dropout, so its uncertainty is the spread over 8 flipped and
 
 | subset | Spearman, pooled blocks [95% CI] | within-image median | AURG: uncertainty | AURG: predicted DAB (trivial) |
 |---|---|---|---|---|
-| all | -0.002 [-0.042, 0.045] | -0.034 | 0.11 | 0.14 |
-| well-corresponding | -0.053 [-0.123, 0.024] | -0.005 | 0.02 | 0.08 |
+| all | -0.024 [-0.066, 0.024] | -0.022 | 0.10 | 0.14 |
+| well-corresponding | -0.074 [-0.143, 0.003] | 0.017 | 0.01 | 0.08 |
+
+Tile overlap 50%, final checkpoint. The 25% run gave the same picture: pooled -0.002 [-0.042, 0.045], AURG 0.11 vs 0.14.
 
 AURG is the area between the random and the uncertainty sparsification curves: higher is better, 0 means no better than random.
 - **Verdict: this uncertainty does NOT predict the baseline's errors.** The correlation with block error is zero within its confidence interval. Ranking blocks by predicted brown intensity does better than ranking them by uncertainty.
-- **At image level, uncertainty does not flag misclassified HER2 scores either.** The AUROC is 0.37, below chance: wrong images have *lower* spread. The classifier's own low confidence does better (AUROC 0.64).
+- **At image level, uncertainty does not flag misclassified HER2 scores either.** The AUROC is 0.39, below chance: wrong images have *lower* spread. The classifier's own low confidence does better (AUROC 0.68).
+  - By uncertainty tercile, the error rate is 69% (low), 59% (mid) and 47% (high): the opposite of what a useful map would show.
+  - The cause: the classifier reads 90% of generated 2+ images as 2+ and almost nothing else correctly (recall 0: 0.11, 1+: 0.00, 2+: 0.90, 3+: 0.00). Brown images have more spread under flips and are also the ones read as 2+, so "right" means "brown" here.
+  - Within single levels the AUROC is 0.62 (0), 0.31 (1+) and 0.30 (2+). The classifier gives the same level on the generated image and on its real pair for 44% of images.
 - This is what one would expect from flip-only uncertainty on a collapsed model, which gives near-blank outputs consistently under every flip. It does not tell us how MC Dropout on ASP will behave. It does show that the analysis catches a useless map instead of reporting it as a success.
 
 ## Inference tiling
@@ -91,7 +96,7 @@ Tiled inference was chosen on val for block DAB error, but the example figures s
 
 The DAB error is the same, while realism is clearly better and the square seams disappear visually. 50% is now the default for the baseline, ASP and the demo.
 
-The test evaluation and classifier tables above now include the 50%-overlap rerun. The 25% outputs are kept in `results/*_ov25/` and `results/classifier/ov25_*`. **The uncertainty table below is still the 25% run.** Its 50% rerun (8 views per image, about twice as many tiles as at 25%) was running on 2026-11-25; the table will be updated when it finishes.
+The test evaluation and classifier tables above now include the 50%-overlap rerun. The 25% outputs are kept in `results/*_ov25/` and `results/classifier/ov25_*`. The uncertainty table above is also the 50% rerun (finished 2026-11-26 00:20).
 
 ## Consequences for the main model (ASP, Phase 3)
 - ASP uses contrastive and supervised PatchNCE losses, which are less dependent on a fragile GAN balance.
