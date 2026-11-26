@@ -67,6 +67,7 @@
 | 15 | **0.039 ± 0.004** | **0.0170** | **16.88** | **0.468** | 0.07–0.13 (epochs 12–14) | new best KID (15:47). The DAB error recovered from 0.0269 to 0.0170, now better than the baseline (0.0182) and close to the first attempt's best (0.0165); PSNR and SSIM are the best of both attempts. D stays healthy (G_gan ~0.75, not stuck at 1.0) |
 | 20 | **0.032 ± 0.004** | 0.0174 | **17.06** | **0.490** | 0.07–0.11 (epochs 17–19) | new best KID (16:50). The DAB error is stable (0.0174, still better than the baseline's 0.0182); PSNR and SSIM pass the baseline for the first time (16.64 / 0.484). Past the epoch where the first attempt collapsed; no sign of it (G_gan 0.68–0.76) |
 | 25 | 0.036 ± 0.004 | 0.0193 | 16.75 | 0.470 | 0.06–0.10 (epochs 22–24) | not a new best (17:50); G_best_val.pt stays epoch 20. A small step back on every metric (KID within about one std of epoch 20; the DAB error is just above the baseline's 0.0182). Normal GAN oscillation at a constant learning rate, far below the collapse guard (2 × 0.032); the linear decay from epoch 30 should settle it |
+| 30 | 0.035 ± 0.004 | 0.0189 | 16.67 | 0.442 | 0.08–0.10 (epochs 27–29) | not a new best (19:03); epoch 20 stays selected. Flat against epoch 25 (KID 0.036 → 0.035). The learning-rate decay starts now (epochs 30–40), and the last validations are at epochs 35 and 40 |
 
 **First attempt `asp256d5` (5-layer discriminator): collapsed and stopped at epoch 20.** Checkpoints are kept in `checkpoints/asp256d5_seed42/`, the log in `logs/asp256d5_train.log`.
 
