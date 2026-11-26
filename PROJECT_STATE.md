@@ -65,6 +65,7 @@
 | 5 | 0.090 ± 0.007 | 0.0200 | 16.49 | 0.432 | 0.10 (first attempt: 0.05) | new best (13:47). Better KID and SSIM than the first attempt at epoch 5 (0.136, 0.353); worse DAB error (0.0171) |
 | 10 | **0.050 ± 0.005** | 0.0269 | 14.52 | 0.338 | 0.05–0.10 | new best KID (14:46), but the DAB error is the worst so far (baseline 0.0182). Samples: realistic IHC texture, but brown is put on stroma and fat, while 2+/3+ tumour is barely stained. A localization error, not a collapse: training continues |
 | 15 | **0.039 ± 0.004** | **0.0170** | **16.88** | **0.468** | 0.07–0.13 (epochs 12–14) | new best KID (15:47). The DAB error recovered from 0.0269 to 0.0170, now better than the baseline (0.0182) and close to the first attempt's best (0.0165); PSNR and SSIM are the best of both attempts. D stays healthy (G_gan ~0.75, not stuck at 1.0) |
+| 20 | **0.032 ± 0.004** | 0.0174 | **17.06** | **0.490** | 0.07–0.11 (epochs 17–19) | new best KID (16:50). The DAB error is stable (0.0174, still better than the baseline's 0.0182); PSNR and SSIM pass the baseline for the first time (16.64 / 0.484). Past the epoch where the first attempt collapsed; no sign of it (G_gan 0.68–0.76) |
 
 **First attempt `asp256d5` (5-layer discriminator): collapsed and stopped at epoch 20.** Checkpoints are kept in `checkpoints/asp256d5_seed42/`, the log in `logs/asp256d5_train.log`.
 
