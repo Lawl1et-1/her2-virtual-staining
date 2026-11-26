@@ -60,6 +60,7 @@
 |---|---|---|---|---|---|
 | 5 | 0.136 ± 0.009 | 0.0171 | 16.42 | 0.353 | new best → `G_best_val.pt` (09:32) |
 | 10 | 0.099 ± 0.008 | 0.0171 | 16.41 | 0.376 | new best (10:35). Below the baseline final's val KID of 0.139; the baseline's epoch 30 was not measured on val |
+| 15 | 0.075 ± 0.006 | 0.0165 | 16.73 | 0.397 | new best (11:39) |
 
 Watch item: the discriminator loss is at ~0.003 by epoch 4, with G_gan ~1. The discriminator is winning, as before the baseline's collapse. So far no NaN, and KID is already at the baseline's level.
 
