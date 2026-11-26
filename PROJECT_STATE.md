@@ -59,7 +59,7 @@
 | epoch | KID | block DAB error | PSNR | SSIM | note |
 |---|---|---|---|---|---|
 | 5 | 0.136 ± 0.009 | 0.0171 | 16.42 | 0.353 | new best → `G_best_val.pt` (09:32) |
-| 10 | 0.099 ± 0.008 | 0.0171 | 16.41 | 0.376 | new best (10:35). Better than the baseline's best val KID |
+| 10 | 0.099 ± 0.008 | 0.0171 | 16.41 | 0.376 | new best (10:35). Below the baseline final's val KID of 0.139; the baseline's epoch 30 was not measured on val |
 
 Watch item: the discriminator loss is at ~0.003 by epoch 4, with G_gan ~1. The discriminator is winning, as before the baseline's collapse. So far no NaN, and KID is already at the baseline's level.
 
