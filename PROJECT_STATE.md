@@ -54,6 +54,14 @@
   - the Phase 3 analysis, the classifier predict and report, and the figures.
   Then `PHASE3_REPORT.md`.
 
+**Validation progress** (200 val images, 256 tiles, 50% overlap). For reference, the baseline's final checkpoint on val at 50% overlap: KID 0.139, block DAB error 0.0182, SSIM 0.484.
+
+| epoch | KID | block DAB error | PSNR | SSIM | note |
+|---|---|---|---|---|---|
+| 5 | 0.136 ± 0.009 | 0.0171 | 16.42 | 0.353 | new best → `G_best_val.pt` (09:32) |
+
+Watch item: the discriminator loss is at ~0.003 by epoch 4, with G_gan ~1. The discriminator is winning, as before the baseline's collapse. So far no NaN, and KID is already at the baseline's level.
+
 **Smoke test** (80 iterations; logs `logs/asp256_smoke_bs1.log` and `..._bs4.log`):
 
 | batch | peak VRAM (nvidia-smi) | s/it | 40 epochs |
