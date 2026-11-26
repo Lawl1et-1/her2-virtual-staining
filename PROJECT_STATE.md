@@ -58,6 +58,12 @@
   - the Phase 3 analysis, the classifier, and the figures.
   **Expected end: about 06:30 on 27 Nov.** Then `PHASE3_REPORT.md`.
 
+**Validation progress, second attempt (4-layer D):**
+
+| epoch | val KID | block DAB error | PSNR | SSIM | D loss (epoch mean) | note |
+|---|---|---|---|---|---|---|
+| 5 | 0.090 ± 0.007 | 0.0200 | 16.49 | 0.432 | 0.10 (first attempt: 0.05) | new best (13:47). Better KID and SSIM than the first attempt at epoch 5 (0.136, 0.353); worse DAB error (0.0171) |
+
 **First attempt `asp256d5` (5-layer discriminator): collapsed and stopped at epoch 20.** Checkpoints are kept in `checkpoints/asp256d5_seed42/`, the log in `logs/asp256d5_train.log`.
 
 | epoch | val KID | block DAB error | PSNR | SSIM | D loss (epoch mean) |
