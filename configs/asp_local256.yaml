@@ -1,0 +1,61 @@
+# Phase 3 main model: ASP, LOCAL 256 px variant (GTX 1660 Ti, 6 GB, FP32). Same model and losses as asp_kaggle.yaml.
+# Loss weights and NCE settings follow the authors' HER2 launcher
+# (experiments/mist_launcher.py in lifangda01/AdaptiveSupervisedPatchNCE).
+seed: 42
+data_config: configs/data.yaml
+run_name: asp256                     # local GTX 1660 run: full-resolution BCI, 256 crops (same as the baseline); seed appended
+output_root: checkpoints
+
+data_overrides:
+  paths:
+    raw_root: data/raw/BCI_dataset
+  patch:
+    train_size: 256                  # same crops and magnification as the local baseline, for a like-for-like comparison
+
+model:
+  ngf: 64
+  n_blocks: 6                        # authors: resnet_6blocks
+  dropout: 0.5                       # our addition, for MC Dropout (pix2pix-style 0.5)
+  ndf: 32                            # authors: ndf 32, n_layers_D 5, spectral norm
+  d_layers: 5
+
+loss:
+  gan_mode: lsgan
+  lambda_gan: 1.0
+  lambda_nce: 10.0                   # unpaired PatchNCE, H&E -> generated
+  lambda_asp: 10.0                   # paired adaptive supervised PatchNCE
+  lambda_gp: 10.0                    # Gaussian pyramid L1
+  gp_weights: [0.015625, 0.03125, 0.0625, 0.125, 0.25, 1.0]
+  nce_T: 0.07
+  num_patches: 256
+  netF_nc: 256
+
+train:
+  epochs: 40                         # authors: 30 + 10 decay. ASP weighting starts in the decay phase
+  decay_from_epoch: 30
+  lr: 0.0002
+  betas: [0.5, 0.999]
+  batch_size: 1                      # authors' setting (1 x 512^2 per iteration)
+  num_workers: 4
+  amp: false                         # GTX 16xx: FP16 measured 4x slower here
+  log_every: 50
+  sample_every: 2000
+  ckpt_every: 250
+  keep_every_epochs: 10
+  max_hours: 1000                    # no session limit locally; Ctrl+C saves a checkpoint
+
+eval:
+  every_epochs: 5
+  n_val_images: 200                  # spread evenly over the 390 val images
+  select: kid                        # G_best_val.pt = lowest val KID. Fixed before training: Phase 2 showed
+                                     # block DAB error is flat over training and picked a near-blank output
+  tile: 256                          # val inference = test inference: 256 tiles, 50% overlap (as the baseline)
+  overlap: 0.5
+
+uncertainty:
+  mc_samples: 8                      # MC Dropout passes per TTA view
+  tta: [0, 4]                        # identity + horizontal flip (16 passes/image). Use 0..7 for full D4
+
+ensemble:
+  enabled: false                     # only if single-model uncertainty turns out weak (Kaggle quota)
+  extra_seeds: [43, 44]

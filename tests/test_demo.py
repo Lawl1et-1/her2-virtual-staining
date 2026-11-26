@@ -56,6 +56,7 @@ def test_demo_models_order_and_cases_per_level(tmp_path):
     names = ["pyramidp2p_ov25", "pyramidp2p", "asp_light_val_t0", "asp_light_final", "asp_light", "pyramidp2p_ep30"]
     assert demo_models(names) == ["asp_light", "pyramidp2p", "pyramidp2p_ep30", "asp_light_final"]
     assert display_name("asp_light").startswith("ASP") and display_name("other") == "other"
+    assert demo_models(["pyramidp2p", "asp256_final", "asp_light", "asp256"])[:2] == ["asp256", "asp_light"]
     df = pd.DataFrame({"name": list("abcdefg"), "her2": ["0", "0", "0", "3+", "3+", "3+", "3+"],
                        "dab_block_mae": [0.3, 0.1, 0.2, 0.4, 0.1, None, 0.2]})
     assert cases_per_level(df) == {"0": "c", "3+": "g"}          # median, NaN (no tissue) ignored

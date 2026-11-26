@@ -1,6 +1,6 @@
 # Project state
 
-*Last updated: 2026-11-26 00:35 (overnight session). Keep this file current; it is the hand-over between sessions.*
+*Last updated: 2026-11-26 morning (local ASP training started). Keep this file current; it is the hand-over between sessions.*
 
 **Goal:** H&E → HER2 IHC virtual staining on BCI, with an uncertainty map that shows where the generated image is unreliable, and a check that the map really flags errors. The jury mostly judges the **demo**.
 
@@ -16,13 +16,15 @@
 | 1. Data pipeline | done: index, leakage-safe splits, paired augmentations, misalignment analysis | `src/her2vs/data/`, `PHASE1_REPORT.md` |
 | 1b. Light copy (Plan B) | done: `data/raw/BCI_light512.zip`, 1.27 GB, complete (4,873 + 4,873), 512 px JPEG q95 4:4:4. Loader falls back from `.png` to `.jpg` | `data/make_light_copy.py` |
 | 2. Baseline Pyramid Pix2Pix | trained locally (GTX 1660 Ti, FP32, 256 crops, 100 epochs). Weak: GAN collapse from epoch ~32; generated images lose the HER2 level (classifier at chance) | `PHASE2_REPORT.md` |
-| 3. ASP + dropout, MC Dropout uncertainty, ensemble flag (off) | code done and tested on CPU. **Kaggle run launched by Rayan on 2026-11-25 evening** (see "Kaggle ASP run" below) | `src/her2vs/train_asp.py`, `notebooks/03_train_asp.ipynb`, `KAGGLE_ASP.md` |
+| 3. ASP + dropout, MC Dropout uncertainty, ensemble flag (off) | code done and tested on CPU. **Main run now trains LOCALLY** on the GTX 1660 Ti (`configs/asp_local256.yaml`, run `asp256`, see "Running now"). The earlier Kaggle run (light copy) is no longer the plan | `src/her2vs/train_asp.py`, `notebooks/03_train_asp.ipynb`, `KAGGLE_ASP.md` |
 | 3b. Uncertainty analysis (oracle / random / predicted-DAB references, bootstrap CIs) | code done; run on the baseline at 50% overlap (final): TTA-only uncertainty does **not** predict error (pooled Spearman -0.02 [-0.07, 0.02], AURG 0.10 vs 0.14 for predicted DAB; image-level AUROC for misclassification 0.39) | `src/her2vs/eval/uncertainty_analysis.py` |
 | 4. HER2 classifier | trained on real IHC (bal. acc 0.95 on real test). Baseline outputs score at chance. Report: confusion matrix, per-level recall/precision/F1, agreement with the score on the real pair, and the uncertainty link (AUROC of uncertainty for misclassified images, overall and per level, error rate by uncertainty tercile) | `src/her2vs/classifier.py` |
 | 5. Demo (Streamlit) | works on the baseline's precomputed results: slider, uncertainty overlay with opacity, re-check boxes, HER2 score with confidence, banner, live upload mode. Jury polish done: a "how to read" panel, readable model names, automatic typical/best/worst case per HER2 level (only tissue-rich, well-corresponding pairs), a side-by-side model comparison, and a sidebar model card | `app/app.py`, `app/demo_utils.py`, `results/demo/test_tissue.csv` |
 | 6. README + figures | README up to date for what is measured; figures for the baseline. ASP results pending | `README.md`, `results/figures/` |
 
-## Kaggle ASP run (launched by Rayan, not by this session)
+## Kaggle ASP run (launched by Rayan on 2026-11-25; superseded by the local run, kept for reference)
+
+- Rayan chose local training on 2026-11-26. Its status was never checked from here (no Kaggle access). If it finished, `asp_light` is a second ASP result at half magnification.
 
 - Both private datasets are uploaded: `bci-light512` and `her2vs-code`. The code dataset was built before commit `dba852b`. That is fine for training; the demo changes made since then don't run on Kaggle.
 - **Do not relaunch it.** This machine has no Kaggle CLI or credentials, so its status could not be checked overnight.
@@ -36,11 +38,34 @@
 
 ## Running now
 
-Nothing runs locally. The baseline 50%-overlap rerun (`scripts/after_baseline.sh`, log `logs/after_baseline_ov50.log`) finished on 2026-11-26 at 00:20 with no error. Its results are in `PHASE2_REPORT.md`, and the local GPU is free.
+**Local ASP training, run `asp256`.** Rayan asked on 2026-11-26 to train ASP locally instead of on Kaggle. Nothing was uploaded to Kaggle.
+- Command: `.venv/Scripts/python -m her2vs.train_asp --config configs/asp_local256.yaml`, started 2026-11-26 08:32.
+- Log: `logs/asp256_train.log`. Checkpoints: `checkpoints/asp256_seed42/` (`latest.pt` every 250 iterations; `G_epoch010/020/030.pt`; `G_best_val.pt` at the lowest val KID; `G_final.pt`).
+- **Resume after a crash or reboot:** rerun the same command. It resumes from `latest.pt`.
+- **Setup:**
+  - full-resolution BCI (`data/raw/BCI_dataset`, 1024 px PNG), random 256 px crops, FP32, batch 1;
+  - 40 epochs × 3,506 iterations, with ASP weighting in the decay phase (epochs 30–40);
+  - ensemble off.
+- **Measured speed:** 0.172–0.175 s/it (from the training log, not the README). That is about 10 min per epoch, so **6.8 h for 40 epochs**. Validation comes on top: 200 val images, KID, every 5 epochs, so 8 checks. The first one gives its cost.
+- **NaN / divergence:** `check_finite` stops the run *before* a non-finite loss updates the weights, so `latest.pt` stays the last good state. A watcher wakes the session on any Traceback, non-finite loss or val line. At each val line, check that the losses stay bounded and KID is not climbing.
+- **After training:** `bash scripts/after_asp_local.sh`. It runs the same steps as the baseline:
+  - test metrics at 256 tiles and 50% overlap, for `G_best_val.pt` and for `G_final.pt` as `asp256_final`;
+  - MC Dropout × flip uncertainty (16 samples) with `--resume`;
+  - the Phase 3 analysis, the classifier predict and report, and the figures.
+  Then `PHASE3_REPORT.md`.
+
+**Smoke test** (80 iterations; logs `logs/asp256_smoke_bs1.log` and `..._bs4.log`):
+
+| batch | peak VRAM (nvidia-smi) | s/it | 40 epochs |
+|---|---|---|---|
+| 1 | 1.43 GB | 0.172 | 6.7 h |
+| 4 | 4.52 GB | 0.59 | 5.7 h (4× fewer optimizer steps) |
+
+No OOM, so neither a smaller batch nor gradient accumulation was needed.
 
 ## Next steps
 
-1. ~~Rayan: upload both datasets and launch ASP on Kaggle~~ (done by Rayan on 2026-11-25). **Rayan, morning:** check the run (section "Kaggle ASP run" above). Resume it if `kaggle_status.json` has a `false`.
+1. **Local ASP run `asp256`** (see "Running now"), then `bash scripts/after_asp_local.sh` and `PHASE3_REPORT.md`. The Kaggle light-copy run is optional now: if it finished, its `asp_light` results can still be compared with `after_asp.sh`.
 2. ~~After the baseline rerun: update the baseline tables~~ (done 2026-11-26 00:35).
 3. **After the Kaggle run:** extract `asp_results.zip`, run `bash scripts/after_asp.sh`, then write the Phase 3/4 results for ASP, including negative ones. The demo picks up ASP automatically and lists it first.
 4. **Demo with ASP:** the "how to read" panel, curated cases, comparison row and model card are done. What remains needs ASP's results: check the light-copy display, and the side-by-side baseline vs ASP on the typical cases.
@@ -58,6 +83,10 @@ Nothing runs locally. The baseline 50%-overlap rerun (`scripts/after_baseline.sh
 | 2026-11-25 night | **No fake placeholder uncertainty maps** in the demo. When a precomputed map is missing, the demo offers a sidebar button that computes the real map (MC Dropout × flip, 16 samples) if the weights are present. Otherwise it says why there is none. | Every baseline test image already has real maps (only the epoch-30 baseline has none). A made-up map shown as "uncertainty" in a medical demo would mislead. |
 | 2026-11-25 night | Headless Streamlit smoke tests (`tests/test_app.py`) cover every model, case picker and slider. They are skipped when the precomputed results are absent. | The demo is what gets judged, so a crash on stage is the worst outcome. |
 | 2026-11-25 night | `st.components.v1.html` (used for the slider) is kept even though Streamlit prints a deprecation warning. | It still works in the installed 1.67. Changing to `st.iframe` the night before risks breaking the slider. Revisit only when Streamlit is upgraded. |
+| 2026-11-26 | ASP trains locally on the **full-resolution** BCI copy with **256 crops**, not on the 512 light copy. | It matches the baseline's data, crop size and test inference exactly (1024 px, 256 tiles, 50% overlap), so ASP vs baseline is a like-for-like comparison. Per-iteration cost depends on the crop size, not the image size, so the light copy would not be faster to train. Trade-off: a 256 crop at full magnification sees a 4× smaller field than the authors' 512 crops, which the report must state. |
+| 2026-11-26 | Batch 1 (the authors' ASP setting), not batch 4. | Both fit in VRAM (1.4 vs 4.5 GB). Batch 4 saves only ~1 h and makes 4× fewer optimizer steps, a different regime from the published recipe. |
+| 2026-11-26 | Test inference: 256 tiles with 50% overlap, fixed before training. No val choice between full-image and tiled inference. | It is the same mode as the baseline. Full-image inference at 1024 suffers from the instance-norm train/test size gap measured on the baseline. |
+| 2026-11-26 | The reported model is `G_best_val.pt` (lowest val KID). `G_final.pt` is reported as a comparison. | Fixed before training. Phase 2 showed that block DAB error cannot select checkpoints. |
 | 2026-11-26 00:35 | The baseline's uncertainty is reported as a negative result, and the morning summary keeps it that way. | The 50% rerun confirms the 25% one. Errors are *lower* in high-uncertainty images (69% → 47% from low to high tercile) because the classifier reads brown images as 2+. Presenting the map as useful would be dishonest. |
 | 2026-11-25 night | No local GPU job was started while the baseline rerun used the GPU. All new code was tested on CPU. | Rule: one GPU job at a time. |
 

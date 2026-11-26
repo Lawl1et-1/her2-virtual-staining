@@ -113,12 +113,13 @@ def match_size(img: np.ndarray | None, ref: np.ndarray) -> np.ndarray | None:
 
 
 # ---------------------------------------------------------------- jury-facing helpers
-LABELS = {"asp_light": "ASP + MC Dropout (main model)", "asp": "ASP + MC Dropout (main model, full size)",
+LABELS = {"asp256": "ASP + MC Dropout (main model)", "asp256_final": "ASP, last epoch (comparison)",
+          "asp_light": "ASP + MC Dropout (512 px light copy)", "asp": "ASP + MC Dropout (main model, full size)",
           "asp_light_final": "ASP, last epoch (comparison)", "asp_final": "ASP, last epoch (comparison)",
           "asp_light_ensemble": "ASP, 3-model ensemble", "asp_ensemble": "ASP, 3-model ensemble",
           "pyramidp2p": "Pyramid Pix2Pix baseline", "pyramidp2p_ep30": "Baseline, epoch 30 (before GAN collapse)"}
-_ORDER = ["asp_light", "asp", "asp_light_ensemble", "asp_ensemble", "pyramidp2p", "pyramidp2p_ep30",
-          "asp_light_final", "asp_final"]
+_ORDER = ["asp256", "asp_light", "asp", "asp_light_ensemble", "asp_ensemble", "pyramidp2p", "pyramidp2p_ep30",
+          "asp256_final", "asp_light_final", "asp_final"]
 
 
 def display_name(model: str) -> str:
