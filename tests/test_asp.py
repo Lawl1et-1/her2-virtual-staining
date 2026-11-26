@@ -113,3 +113,11 @@ def test_validate_asp_tiled_and_selection():
     # lower is better; inf start always improves
     assert is_better({"kid": 0.2}, float("inf"), "kid") == (True, 0.2)
     assert is_better({"kid": 0.3}, 0.2, "kid")[0] is False
+
+
+def test_collapse_guard():
+    from her2vs.train_asp import collapsed
+    assert collapsed(0.275, 0.075, 2.0)          # the asp256d5 run at epoch 20
+    assert not collapsed(0.099, 0.075, 2.0)       # normal fluctuation
+    assert not collapsed(0.5, float("inf"), 2.0)  # no best yet
+    assert not collapsed(0.5, 0.075, None)        # guard off by default

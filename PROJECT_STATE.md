@@ -38,40 +38,49 @@
 
 ## Running now
 
-**Local ASP training, run `asp256`.** Rayan asked on 2026-11-26 to train ASP locally instead of on Kaggle. Nothing was uploaded to Kaggle.
-- Command: `.venv/Scripts/python -m her2vs.train_asp --config configs/asp_local256.yaml`, started 2026-11-26 08:32.
+**Local ASP training, run `asp256` (second attempt, 4-layer discriminator).** Restarted on 2026-11-26 at 12:55 after the first attempt collapsed (see below). Rayan asked to train locally instead of on Kaggle; nothing was uploaded to Kaggle.
+- Command: `.venv/Scripts/python -m her2vs.train_asp --config configs/asp_local256.yaml`.
 - Log: `logs/asp256_train.log`. Checkpoints: `checkpoints/asp256_seed42/` (`latest.pt` every 250 iterations; `G_epoch010/020/030.pt`; `G_best_val.pt` at the lowest val KID; `G_final.pt`).
 - **Resume after a crash or reboot:** rerun the same command. It resumes from `latest.pt`.
 - **Setup:**
   - full-resolution BCI (`data/raw/BCI_dataset`, 1024 px PNG), random 256 px crops, FP32, batch 1;
+  - **discriminator with 4 layers**;
   - 40 epochs × 3,506 iterations, with ASP weighting in the decay phase (epochs 30–40);
   - ensemble off.
-- **Measured speed:** 0.172–0.175 s/it (from the training log, not the README). That is about 10 min per epoch, so **6.8 h for 40 epochs**. Validation comes on top: 200 val images, KID, every 5 epochs, so 8 checks. The first one gives its cost.
-- **NaN / divergence:** `check_finite` stops the run *before* a non-finite loss updates the weights, so `latest.pt` stays the last good state. A watcher wakes the session on any Traceback, non-finite loss or val line. At each val line, check that the losses stay bounded and KID is not climbing.
-- **After training:** `bash scripts/after_asp_local.sh`. It runs the same steps as the baseline:
-  - test metrics at 256 tiles and 50% overlap, for `G_best_val.pt` and for `G_final.pt` as `asp256_final`;
-  - MC Dropout × flip uncertainty (16 samples) with `--resume`;
-  - the Phase 3 analysis, the classifier predict and report, and the figures.
-  Then `PHASE3_REPORT.md`.
+- **Measured speed:** 0.175 s/it, VRAM < 1 GB. 40 epochs = 6.9 h of training. Validation costs about 12 min each (measured on the first attempt: 5 epochs + val = 64 min, against 51.5 min of training), with 8 checks. **Expected end: around 21:30.**
+- **Guards:**
+  - `check_finite` stops the run before a NaN/inf loss updates the weights.
+  - **New `eval.collapse_factor: 2.0`:** training stops if val KID rises above 2× its best. `G_final.pt` is then saved and the evaluation proceeds with `G_best_val.pt`.
+  - A watcher wakes the session on every val line, COLLAPSE, Traceback or non-finite loss.
+- **After training (automatic):** a background job starts `bash scripts/after_asp_local.sh` (log `logs/asp256_eval.log`) when training exits with code 0. It runs:
+  - test metrics at 256 tiles and 50% overlap, for `G_best_val.pt` and for `G_final.pt` (as `asp256_final`);
+  - uncertainty on all 977 test images (~7.5 h);
+  - the Phase 3 analysis, the classifier, and the figures.
+  **Expected end: about 06:30 on 27 Nov.** Then `PHASE3_REPORT.md`.
 
-**Validation progress** (200 val images, 256 tiles, 50% overlap). For reference, the baseline's final checkpoint on val at 50% overlap: KID 0.139, block DAB error 0.0182, SSIM 0.484.
+**First attempt `asp256d5` (5-layer discriminator): collapsed and stopped at epoch 20.** Checkpoints are kept in `checkpoints/asp256d5_seed42/`, the log in `logs/asp256d5_train.log`.
 
-| epoch | KID | block DAB error | PSNR | SSIM | note |
+| epoch | val KID | block DAB error | PSNR | SSIM | D loss (epoch mean) |
 |---|---|---|---|---|---|
-| 5 | 0.136 ± 0.009 | 0.0171 | 16.42 | 0.353 | new best → `G_best_val.pt` (09:32) |
-| 10 | 0.099 ± 0.008 | 0.0171 | 16.41 | 0.376 | new best (10:35). Below the baseline final's val KID of 0.139; the baseline's epoch 30 was not measured on val |
-| 15 | 0.075 ± 0.006 | 0.0165 | 16.73 | 0.397 | new best (11:39) |
+| 5 | 0.136 ± 0.009 | 0.0171 | 16.42 | 0.353 | 0.054 |
+| 10 | 0.099 ± 0.008 | 0.0171 | 16.41 | 0.376 | 0.029 |
+| **15** | **0.075 ± 0.006** | **0.0165** | **16.73** | **0.397** | 0.005 |
+| 20 | 0.276 ± 0.012 | 0.0168 | 14.83 | 0.249 | 0.0007 → 0.0001 |
 
-Watch item: the discriminator loss is at ~0.003 by epoch 4, with G_gan ~1. The discriminator is winning, as before the baseline's collapse. So far no NaN, and KID is already at the baseline's level.
+For reference, the baseline's final checkpoint on val at 50% overlap: KID 0.139, block DAB error 0.0182, SSIM 0.484.
+- **Symptom:** from epoch 15 the D loss fell to ~0.0001 and G_gan stuck at exactly 1.000 (LSGAN: D outputs 0 for every fake), so the adversarial signal vanished. The training samples at step 70k are pink/green, H&E-coloured images instead of IHC. The contrastive (NCE) loss alone pulls the output back towards the input's colours. Losses stayed finite, so the NaN guard could not catch it.
+- **Cause:** the authors' 5-layer discriminator was built for 512 crops. Its receptive field is 286 px, larger than our 256 crop, so it judges the whole crop at once (a 6×6 output map of near-global views) and wins outright.
+- **Fix:** `d_layers: 4`, a receptive field of 142 px with a 14×14 output map and 38% fewer parameters. This keeps the authors' receptive-field-to-crop ratio (142/256 ≈ 286/512). The collapse guard above stops any new collapse early.
+- Its epoch-15 `G_best_val.pt` (val KID 0.075) is kept as a fallback and comparison. `after_asp_local.sh` also evaluates it on test as `asp256d5`.
 
-**Smoke test** (80 iterations; logs `logs/asp256_smoke_bs1.log` and `..._bs4.log`):
+**Smoke test** (80 iterations, 5-layer D; logs `logs/asp256_smoke_bs1.log` and `..._bs4.log`):
 
 | batch | peak VRAM (nvidia-smi) | s/it | 40 epochs |
 |---|---|---|---|
 | 1 | 1.43 GB | 0.172 | 6.7 h |
 | 4 | 4.52 GB | 0.59 | 5.7 h (4× fewer optimizer steps) |
 
-No OOM, so neither a smaller batch nor gradient accumulation was needed.
+No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 layers: 0.175 s/it, < 1 GB.
 
 ## Next steps
 
@@ -96,6 +105,7 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed.
 | 2026-11-26 | ASP trains locally on the **full-resolution** BCI copy with **256 crops**, not on the 512 light copy. | It matches the baseline's data, crop size and test inference exactly (1024 px, 256 tiles, 50% overlap), so ASP vs baseline is a like-for-like comparison. Per-iteration cost depends on the crop size, not the image size, so the light copy would not be faster to train. Trade-off: a 256 crop at full magnification sees a 4× smaller field than the authors' 512 crops, which the report must state. |
 | 2026-11-26 | Batch 1 (the authors' ASP setting), not batch 4. | Both fit in VRAM (1.4 vs 4.5 GB). Batch 4 saves only ~1 h and makes 4× fewer optimizer steps, a different regime from the published recipe. |
 | 2026-11-26 | Test inference: 256 tiles with 50% overlap, fixed before training. No val choice between full-image and tiled inference. | It is the same mode as the baseline. Full-image inference at 1024 suffers from the instance-norm train/test size gap measured on the baseline. |
+| 2026-11-26 12:50 | The ASP run `asp256d5` was stopped at epoch 20 after a GAN collapse (val KID 0.075 → 0.276, H&E-coloured outputs). Restarted from scratch with a 4-layer discriminator and a collapse guard. | Rayan's rule: stop on divergence, record the cause, fix it, then restart. The cause is a discriminator sized for 512 crops; see "Running now". A restart from scratch costs about 2 h more than resuming, but warm-starting G with a fresh D would mix two recipes. |
 | 2026-11-26 | Uncertainty pass on **all 977 test images**, about 7.5 h, overnight 26→27 Nov (Rayan's choice). | It uses the same test set as the baseline's analysis, and a 300-image subset would widen the confidence intervals. The eval script starts by itself after training exits cleanly (log `logs/asp256_eval.log`). |
 | 2026-11-26 | The reported model is `G_best_val.pt` (lowest val KID). `G_final.pt` is reported as a comparison. | Fixed before training. Phase 2 showed that block DAB error cannot select checkpoints. |
 | 2026-11-26 00:35 | The baseline's uncertainty is reported as a negative result, and the morning summary keeps it that way. | The 50% rerun confirms the 25% one. Errors are *lower* in high-uncertainty images (69% → 47% from low to high tercile) because the classifier reads brown images as 2+. Presenting the map as useful would be dishonest. |

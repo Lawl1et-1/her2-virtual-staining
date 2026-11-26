@@ -42,5 +42,14 @@ if [ -f results/${NAME}_final/summary_test.json ]; then
     $PY -m her2vs.classifier predict --ckpt $CLF --split test --source ${NAME}_final
 fi
 
+# 5. first attempt (5-layer discriminator, collapsed at epoch ~17): its val-selected epoch 15, for comparison
+D5=checkpoints/asp256d5_seed42/G_best_val.pt
+if [ -f $D5 ]; then
+  [ -f results/asp256d5/summary_test.json ] || \
+    $PY -m her2vs.evaluate_translation --ckpt $D5 --name asp256d5 --split test --tile $TILE
+  [ -f results/classifier/pred_asp256d5_test.csv ] || \
+    $PY -m her2vs.classifier predict --ckpt $CLF --split test --source asp256d5
+fi
+
 $PY scripts/make_figures.py --names $NAME pyramidp2p pyramidp2p_ep30
 echo "after_asp_local: all done"

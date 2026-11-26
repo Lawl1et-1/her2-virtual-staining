@@ -64,6 +64,14 @@ def validate_asp(G, val_ds, device, n: int, amp: bool, tile: int | None, overlap
     return out
 
 
+def collapsed(value: float, best: float, factor: float | None) -> bool:
+    """GAN collapse guard: the val criterion (lower is better) jumped to more than factor x its best.
+
+    The 256 px ASP run with a 5-layer discriminator went from val KID 0.075 to 0.275 in 5 epochs
+    once the discriminator won (D loss ~0): continuing only burns GPU time."""
+    return bool(factor) and np.isfinite(best) and value > factor * best
+
+
 def is_better(val: dict, best: float, criterion: str) -> tuple[bool, float]:
     """Lower is better for both criteria ('kid' or 'dab_block_mae')."""
     v = float(val[criterion])
@@ -223,6 +231,11 @@ def main() -> None:
                     best_val = v
                     torch.save({"G": G.state_dict(), "epoch": epoch + 1, "val": val, "config": cfg}, run_dir / "G_best_val.pt")
                     print(f"new best val {criterion} {v:.4f} at epoch {epoch + 1} -> G_best_val.pt", flush=True)
+                elif collapsed(v, best_val, ecfg.get("collapse_factor")):
+                    checkpoint(epoch + 1, 0)
+                    print(f"COLLAPSE: val {criterion} {v:.4f} > {ecfg['collapse_factor']} x best {best_val:.4f}. "
+                          "Training stopped; G_best_val.pt is the model to report.", flush=True)
+                    return False
             checkpoint(epoch + 1, 0)
             pos = (epoch + 1, 0)
         return False

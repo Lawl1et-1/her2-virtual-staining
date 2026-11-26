@@ -17,7 +17,9 @@ model:
   n_blocks: 6                        # authors: resnet_6blocks
   dropout: 0.5                       # our addition, for MC Dropout (pix2pix-style 0.5)
   ndf: 32                            # authors: ndf 32, n_layers_D 5, spectral norm
-  d_layers: 5
+  d_layers: 4                        # authors: 5 at 512 crops (receptive field 286 px). At 256 crops, 5 layers see the
+                                     # whole crop and the D won outright (run asp256d5 collapsed at epoch ~17). 4 layers =
+                                     # 142 px, the authors' receptive-field-to-crop ratio (142/256 ~ 286/512)
 
 loss:
   gan_mode: lsgan
@@ -51,6 +53,7 @@ eval:
                                      # block DAB error is flat over training and picked a near-blank output
   tile: 256                          # val inference = test inference: 256 tiles, 50% overlap (as the baseline)
   overlap: 0.5
+  collapse_factor: 2.0               # stop training if val KID > 2x its best (GAN collapse guard); G_best_val.pt is reported
 
 uncertainty:
   mc_samples: 8                      # MC Dropout passes per TTA view
