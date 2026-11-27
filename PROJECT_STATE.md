@@ -44,6 +44,12 @@
 - Each val line now also logs the generated mean DAB per level (`dab_fake_L0..3`) and its Spearman ρ with the level, to follow criterion C1 during training. The decision itself uses the full 390-image val evaluation after training (`PHASE3B_PLAN.md`, section 3).
 - After training: `evaluate_translation --split val` + classifier on val, then the C1–C4 decision. Test only if it passes.
 
+| val (200 img, in-training) | KID | block DAB err | gen. DAB 0 / 1+ / 2+ / 3+ | ρ(level, gen. DAB) | `asp256` at same epoch (KID, DAB err) |
+|---|---|---|---|---|---|
+| epoch 5 (12:00) | 0.085 | 0.0165 | 0.023 / 0.023 / 0.023 / 0.023 | 0.04 | 0.090, 0.020 |
+
+- Epoch 5: realism on track with `asp256`, no level signal yet (flat DAB). Mean D loss in epoch 4 was 0.042, lower than `asp256` (0.10); watched as a possible early sign of the D overpowering G (the collapse guard is the hard stop).
+
 ## ASP run `asp256` (finished 2026-11-26 21:03; evaluation finished 2026-11-27 06:00)
 
 **Local ASP training, run `asp256` (second attempt, 4-layer discriminator).** Started 2026-11-26 12:55 after the first attempt collapsed (see below). Rayan asked to train locally instead of on Kaggle; nothing was uploaded to Kaggle.
