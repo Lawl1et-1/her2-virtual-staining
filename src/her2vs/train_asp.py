@@ -49,12 +49,23 @@ def validate_asp(G, val_ds, device, n: int, amp: bool, tile: int | None, overlap
         item = val_ds[int(i)]
         fake_t = predict_tiled(G, item["he"][None].to(device), tile or None, overlap=overlap, amp=amp)[0]
         f, r, h = to_image(fake_t), to_image(item["ihc"]), to_image(item["he"])
-        rows.append({"psnr": psnr(f, r), "ssim": ssim(f, r), "dab_block_mae": block_dab_error(f, r, h)["dab_block_mae"]})
+        bd = block_dab_error(f, r, h)
+        rows.append({"psnr": psnr(f, r), "ssim": ssim(f, r), "dab_block_mae": bd["dab_block_mae"],
+                     "dab_mean_fake": bd["dab_mean_fake"], "dab_mean_real": bd["dab_mean_real"], "label": item.get("label", -1)})
         if dist is not None:
             fb.append(f); rb.append(r)
             if len(fb) == 16:
                 dist.update(fb, rb); fb, rb = [], []
-    out = pd.DataFrame(rows).mean().to_dict()
+    df = pd.DataFrame(rows)
+    out = df[["psnr", "ssim", "dab_block_mae"]].mean().to_dict()
+    # Phase 3b success criterion: does the generated stain rise with the HER2 level? (logged, not used for selection)
+    by = df.groupby("label")[["dab_mean_fake", "dab_mean_real"]].mean()
+    for lab, rr in by.iterrows():
+        out[f"dab_fake_L{lab}"] = round(float(rr.dab_mean_fake), 5)
+        out[f"dab_real_L{lab}"] = round(float(rr.dab_mean_real), 5)
+    from scipy.stats import spearmanr
+    out["dab_fake_level_rho"] = float(spearmanr(df.label, df.dab_mean_fake).statistic)
+    out["dab_real_level_rho"] = float(spearmanr(df.label, df.dab_mean_real).statistic)
     if dist is not None:
         if fb:
             dist.update(fb, rb)
@@ -130,6 +141,18 @@ def main() -> None:
     gan_loss = GANLoss(lcfg["gan_mode"]).to(device)
     nce_crit = PatchNCELoss(lcfg["nce_T"])
     gp_loss = GaussPyramidL1(lcfg["gp_weights"]).to(device)
+    # Phase 3b candidates (both off by default, so earlier configs train exactly as before):
+    # a) paired losses (ASP PatchNCE + Gaussian-pyramid L1) only on pairs that pass the registration check
+    paired_only_ok = bool((dcfg.get("registration") or {}).get("enabled")) and lcfg.get("paired_losses_only_registered", True)
+    # b) image-level HER2 term, small weight, logged on its own
+    lam_her2 = float(lcfg.get("lambda_her2", 0.0))
+    her2_term = None
+    if lam_her2 > 0:
+        from her2vs.models.her2_term import ClassifierTerm, DABLevelTerm
+        kind = lcfg.get("her2_term", "dab")
+        her2_term = DABLevelTerm() if kind == "dab" else ClassifierTerm(lcfg["her2_classifier_ckpt"], device,
+                                                                         lcfg.get("her2_classifier_size"))
+        print(f"HER2 term: {kind}, lambda {lam_her2}", flush=True)
     n_const, n_decay = tcfg["decay_from_epoch"], tcfg["epochs"] - tcfg["decay_from_epoch"]
     ecfg = cfg["eval"]
     criterion = ecfg.get("select", "kid")  # checkpoint-selection metric, fixed before training
@@ -153,7 +176,8 @@ def main() -> None:
     log_f = open(log_path, "a", newline="")
     logger = csv.writer(log_f)
     if log_path.stat().st_size == 0:
-        logger.writerow(["step", "epoch", "lr", "asp_p", "loss_D", "loss_G_gan", "loss_nce", "loss_asp", "loss_gp", "sec_per_iter"])
+        logger.writerow(["step", "epoch", "lr", "asp_p", "loss_D", "loss_G_gan", "loss_nce", "loss_asp", "loss_gp", "sec_per_iter",
+                         "loss_her2", "paired_ok_frac", "dab_fake", "dab_real"])
 
     t0 = time.time()
     bs = tcfg["batch_size"]
@@ -189,8 +213,17 @@ def main() -> None:
                     l_nce = nce_loss(G, Fnet, nce_crit, he, fake, layer_ids, lcfg["num_patches"], feat_q=feat_fake)
                     l_asp = nce_loss(G, Fnet, nce_crit, real, fake, layer_ids, lcfg["num_patches"], p_uni, feat_q=feat_fake)
                     l_gp = gp_loss(fake.float(), real.float())
-                    loss_G = (lcfg["lambda_gan"] * l_gan + lcfg["lambda_nce"] * l_nce + lcfg["lambda_asp"] * l_asp
-                              + lcfg["lambda_gp"] * l_gp)
+                    # batch size 1 (the setting used): the factor is exactly 0 or 1 for the pair
+                    w_pair = batch["paired_ok"].float().mean().to(device) if paired_only_ok else torch.ones((), device=device)
+                    loss_G = (lcfg["lambda_gan"] * l_gan + lcfg["lambda_nce"] * l_nce
+                              + w_pair * (lcfg["lambda_asp"] * l_asp + lcfg["lambda_gp"] * l_gp))
+                    l_her2, her2_info = torch.zeros((), device=device), {}
+                    if her2_term is not None:
+                        if isinstance(her2_term, DABLevelTerm):
+                            l_her2, her2_info = her2_term(fake, real, he)
+                        else:
+                            l_her2, her2_info = her2_term(fake, batch["label"].to(device))
+                        loss_G = loss_G + lam_her2 * l_her2
                 check_finite(loss_G, "G", step, amp)
                 optG.zero_grad(set_to_none=True)
                 scaler.scale(loss_G).backward()
@@ -203,10 +236,14 @@ def main() -> None:
                     spi = (time.time() - t_it) / tcfg["log_every"]
                     t_it = time.time()
                     vals = [float(x) for x in (loss_D, l_gan, l_nce, l_asp, l_gp)]
-                    logger.writerow([step, epoch, optG.param_groups[0]["lr"], round(p_uni, 3), *vals, round(spi, 4)])
+                    logger.writerow([step, epoch, optG.param_groups[0]["lr"], round(p_uni, 3), *vals, round(spi, 4),
+                                     float(l_her2), float(w_pair), her2_info.get("dab_fake", ""), her2_info.get("dab_real", "")])
                     log_f.flush()
                     print(f"ep {epoch} it {it + 1}/{n_batches} step {step} D {vals[0]:.3f} G_gan {vals[1]:.3f} "
-                          f"nce {vals[2]:.3f} asp {vals[3]:.3f} gp {vals[4]:.4f} p {p_uni:.2f} {spi:.3f}s/it ETA {eta_h(spi, epoch, it, n_batches):.1f} h", flush=True)
+                          f"nce {vals[2]:.3f} asp {vals[3]:.3f} gp {vals[4]:.4f} "
+                          + (f"her2 {float(l_her2):.4f} (x{lam_her2:g} = {lam_her2 * float(l_her2):.3f}) " if her2_term is not None else "")
+                          + (f"paired {float(w_pair):.0f} " if paired_only_ok else "")
+                          + f"p {p_uni:.2f} {spi:.3f}s/it ETA {eta_h(spi, epoch, it, n_batches):.1f} h", flush=True)
                 if step % tcfg["sample_every"] == 0:
                     save_samples(G, val_ds, device, run_dir / "samples" / f"step{step:07d}.jpg", amp)
                 if step % tcfg["ckpt_every"] == 0:

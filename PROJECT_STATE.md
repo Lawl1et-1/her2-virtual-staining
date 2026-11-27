@@ -83,7 +83,8 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 
 ## Next steps
 
-1. **Rayan:** read `PHASE3_REPORT.md`, then decide whether to merge `night-work` into `main`.
+1. **Phase 3b (asked by Rayan 2026-11-27):** plan in **`PHASE3B_PLAN.md`**. Registration check done (`results/registration/`), both candidates implemented behind flags and smoke-tested, success criteria fixed. **No training run started: waiting for Rayan's go** (proposed: run b, DAB term, first; ~8.2 h each).
+2. **Rayan:** read `PHASE3_REPORT.md`, then decide whether to merge `night-work` into `main`.
 2. **Demo rehearsal with ASP:** check the typical cases per HER2 level and the side-by-side baseline vs ASP. On stage, say plainly that the generated stain does not carry the HER2 level (3+ example in `results/figures/examples_asp256.png`).
 3. Optional, each a new training run (not started, needs Rayan's go): an image-level HER2 loss (frozen classifier or per-level DAB target) to make the stain carry the level; training on larger fields; the 3-model ensemble to test whether between-model disagreement flags whole-image errors.
 4. Optional: the Kaggle light-copy run (`asp_light`), if it finished, can still be compared with `scripts/after_asp.sh`.
@@ -92,6 +93,9 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 
 | when | decision | why |
 |---|---|---|
+| 2026-11-27 | Phase 3b success bar for the classifier is set against the current model on val (≥ 0.45), not against chance (0.25). | The current ASP already scores 0.36 [0.30, 0.43] on val (0.29 on test): val shares slides with train, so "beats 0.25" would pass an unchanged model. |
+| 2026-11-27 | Candidate a warps a pair only if it beats the registered mismatched control AND raises 8 px NCC by > 0.02. | Registration also lifts random pairs (control median NCC at 32 px: -0.01 -> 0.32), and some large shifts pass at tissue scale while cell-scale NCC drops. |
+| 2026-11-27 | Candidate b uses a DAB-amount term against the real crop, not the evaluation classifier as a loss. | A loss from the judge would train the generator to please it; the DAB term needs no extra model and tolerates misalignment inside the crop. |
 | 2026-11-27 06:10 | ASP is reported as: realism works, block DAB error partly, HER2 level **does not**. The headline is not KID. | Mean brown of ASP outputs is flat across levels (0.027 → 0.030 for 0 → 3+, real IHC 0.015 → 0.050) and the classifier reads generated images at chance (κ 0.01). Leading with the 4.7× KID gain would oversell a model that does not predict HER2. |
 | 2026-11-27 06:10 | The uncertainty map is reported as "partly works": better than the baseline's, but mostly a brown-area detector. | Within-image ρ 0.18 with a CI excluding 0, but the partial correlation given predicted brown is 0.02–0.04 and predicted brown beats it on all pairs (AURG 0.157 vs 0.095). The slight lead on well-corresponding pairs (0.064 vs 0.053) has no CI and is not claimed. |
 | 2026-11-26 21:05 | `asp256_final` was left in the eval script although it equals `asp256` (weights checked identical). | Editing a bash script while bash is running it can corrupt the run. The cost was ~1 h of an overnight job, and identical outputs confirm the evaluation is deterministic. |

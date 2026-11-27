@@ -65,6 +65,52 @@ class PairedBCIDataset(Dataset):
         self.train = train
         self.seed = seed
         self.epoch = 0
+        # Phase 3b candidate a: per-pair affine registration (her2vs.data.registration).
+        # Pairs that pass the check get their IHC warped onto the H&E and paired_ok = 1;
+        # the others are left as they are with paired_ok = 0 (the trainer can then skip
+        # the pixel losses for them). Off unless cfg["registration"]["enabled"].
+        self.reg = self._load_registration(cfg.get("registration") or {}) if train else None
+
+    @staticmethod
+    def _load_registration(rcfg: dict) -> dict | None:
+        """name -> 2x3 warp at native resolution (warp the IHC) or None (use the pair as it is).
+        Pairs not in the dict fail the check: paired_ok = 0. Rule fixed before training
+        (see PHASE3B_PLAN.md): warp a pair when it beats the registered mismatched control
+        AND the warp raises its cell-cluster NCC (sigma 8) by more than min_gain_s8; otherwise
+        keep it unwarped when it beats the unregistered control; otherwise it fails."""
+        if not rcfg.get("enabled"):
+            return None
+        import json
+        from her2vs.utils import resolve
+        pairs = pd.read_csv(resolve(rcfg["pairs_csv"]))
+        summ = json.loads(resolve(rcfg["summary_json"]).read_text())
+        reg_ok = pairs["ncc_s32_reg"] > summ["ncc_s32_reg"]["control_p95"]
+        raw_ok = pairs["ncc_s32_raw"] > summ["ncc_s32_raw"]["control_p95"]
+        gain = pairs["ncc_s8_reg"] - pairs["ncc_s8_raw"]
+        use_warp = reg_ok & (gain > float(rcfg.get("min_gain_s8", 0.02)))
+        use_raw = ~use_warp & raw_ok
+        down = int(rcfg.get("down", 2))  # resolution the warps were fitted at (native / down)
+        out = {}
+        for name, w in zip(pairs.loc[use_warp, "name"], pairs.loc[use_warp, "warp"]):
+            m = np.array(json.loads(w), np.float32)
+            m[:, 2] *= down               # same transform at native resolution
+            out[name] = m
+        for name in pairs.loc[use_raw, "name"]:
+            out[name] = None
+        print(f"registration: {int(use_warp.sum())} pairs warped, {int(use_raw.sum())} used as they are, "
+              f"{len(pairs) - len(out)} without paired losses (of {len(pairs)})", flush=True)
+        return out
+
+    @staticmethod
+    def _warp_ihc(ihc: np.ndarray, warp: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        import cv2
+        h, w = ihc.shape[:2]
+        if w != 1024:  # light copy: warps are stored for native 1024 px images
+            warp = warp.copy(); warp[:, 2] *= w / 1024
+        flags = cv2.INTER_LINEAR + cv2.WARP_INVERSE_MAP
+        out = cv2.warpAffine(ihc, warp, (w, h), flags=flags, borderValue=(255, 255, 255))
+        valid = cv2.warpAffine(np.ones((h, w), np.uint8), warp, (w, h), flags=flags, borderValue=0) > 0
+        return out, valid
 
     def set_epoch(self, epoch: int) -> None:
         """Makes augmentation reproducible yet different per epoch."""
@@ -76,7 +122,7 @@ class PairedBCIDataset(Dataset):
     def _rng(self, idx: int) -> np.random.Generator:
         return np.random.default_rng([self.seed, self.epoch, idx])
 
-    def _crop(self, he: np.ndarray, ihc: np.ndarray, rng: np.random.Generator):
+    def _crop(self, he: np.ndarray, ihc: np.ndarray, rng: np.random.Generator, valid: np.ndarray | None = None):
         size = self.cfg["patch"]["train_size"]
         h, w = he.shape[:2]
         if size >= min(h, w):
@@ -86,6 +132,8 @@ class PairedBCIDataset(Dataset):
             y = int(rng.integers(0, h - size + 1))
             x = int(rng.integers(0, w - size + 1))
             frac = tissue_mask(he[y : y + size : 4, x : x + size : 4]).mean()
+            if valid is not None:  # registered pair: the crop must lie inside the warped IHC
+                frac = frac if valid[y : y + size : 4, x : x + size : 4].mean() > 0.98 else -1.0
             if best is None or frac > best[0]:
                 best = (frac, y, x)
             if frac >= self.cfg["patch"]["min_tissue_fraction"]:
@@ -99,9 +147,16 @@ class PairedBCIDataset(Dataset):
         ihc = load_rgb(self.root / row["ihc_path"])
         if he.shape != ihc.shape:
             raise ValueError(f"Shape mismatch for {row['name']}: {he.shape} vs {ihc.shape}")
+        paired_ok = 1
         if self.train:
             rng = self._rng(idx)
-            he, ihc = self._crop(he, ihc, rng)
+            valid = None
+            if self.reg is not None:
+                paired_ok = int(row["name"] in self.reg)
+                warp = self.reg.get(row["name"])
+                if warp is not None:
+                    ihc, valid = self._warp_ihc(ihc, warp)
+            he, ihc = self._crop(he, ihc, rng, valid)
             aug = self.cfg["augment"]
             if aug["dihedral"]:
                 k = int(rng.integers(0, 8))
@@ -117,5 +172,6 @@ class PairedBCIDataset(Dataset):
             "he": to_tensor(he, norm["mean"], norm["std"]),
             "ihc": to_tensor(ihc, norm["mean"], norm["std"]),
             "label": int(row["label"]),
+            "paired_ok": paired_ok,
             "name": row["name"],
         }
