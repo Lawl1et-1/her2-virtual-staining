@@ -36,7 +36,7 @@
   5. Status *Error* or *Cancelled* → open the log and search for `Traceback`.
   6. After download: `Expand-Archive -Force $HOME\Downloads\asp_results.zip -DestinationPath .` then `bash scripts/after_asp.sh`.
 
-## Running now: Phase 3b run b `asp256dab` (DAB term), started 2026-11-27 10:50 with Rayan's go
+## Phase 3b run b `asp256dab` (DAB term): started 2026-11-27 10:50 with Rayan's go, STOPPED 16:02 at epoch 15
 
 - Command: `.venv/Scripts/python -m her2vs.train_asp --config configs/asp_her2dab256.yaml`; log `logs/asp256dab_train.log`; checkpoints `checkpoints/asp256dab_seed42/`. **If the PC shuts down:** `latest.pt` is saved every 250 iterations (about 50 s), so at most about a minute of training is lost. Rerun the same command from the repo root and it resumes from `latest.pt` (append to the log with `>>` so the earlier lines are kept). Nothing else needs redoing.
 - Only change vs `asp256`: `lambda_her2: 50` × |mean DAB(generated crop) − mean DAB(real crop)|. Same seed, 40 epochs, val-KID selection, collapse guard.
@@ -48,6 +48,16 @@
 |---|---|---|---|---|---|
 | epoch 5 (12:00) | 0.085 | 0.0165 | 0.023 / 0.023 / 0.023 / 0.023 | 0.04 | 0.090, 0.020 |
 | epoch 10 (14:43) | 0.090 | 0.0170 | 0.021 / 0.021 / 0.021 / 0.022 | 0.07 | 0.050, 0.027 |
+| epoch 15 (16:00) | 0.109 | 0.0167 | 0.022 / 0.023 / 0.023 / 0.024 | 0.09 | 0.039, 0.017 |
+
+- **Stopped at 16:02 (epoch 15, step 52,800) as a slow divergence,** under Rayan's rule. Nothing was deleted: `latest.pt`, `G_epoch010.pt` and `G_best_val.pt` (epoch 5) are kept, and the run can be resumed. The evidence:
+  - val KID got worse at every check (0.085 → 0.090 → 0.109), while `asp256` improved over the same epochs (0.090 → 0.050 → 0.039);
+  - SSIM fell from 0.39 to 0.30;
+  - median D loss fell to 0.0005 in epoch 15, against about 0.01–0.025 for `asp256`;
+  - the step-52000 samples take on an H&E-pink tint, the same first sign as the `asp256d5` collapse.
+- The level signal it was meant to create did not appear: ρ(level, generated DAB) was 0.04 → 0.07 → 0.09, still below the current model's 0.105, and the 3+ − 0 gap was 0.002 (C1 needs ≥ 0.011).
+- **Likely cause.** The recipe is identical to `asp256` apart from the DAB term, and D started winning from epoch 4. The per-crop target is the mean DAB of a real crop that, for about 70% of pairs, shows different tissue (registration check). It therefore tells G to shift the colour of the whole crop up or down more or less at random. A global colour drift is easy for D to spot, while it carries no level information. That fits both the weaker realism and the absence of a level signal.
+- **For the record:** the epoch-5 best checkpoint is evaluated on the full val split with the same protocol (`logs/asp256dab_val_eval.log`).
 
 - Epoch 10: KID did not improve (`asp256` had dropped to 0.050 by this point). This is not a collapse: the guard trips at 0.17, losses are finite, and the step-34000 samples look like plausible IHC, close to `asp256`'s. The run continues to 40 epochs as planned; checkpoint selection is by val KID, so a weaker realism shows up directly in C3. Generated DAB is still flat across levels.
 
@@ -128,6 +138,7 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 | 2026-11-26 | ASP trains locally on the **full-resolution** BCI copy with **256 crops**, not on the 512 light copy. | It matches the baseline's data, crop size and test inference exactly (1024 px, 256 tiles, 50% overlap), so ASP vs baseline is a like-for-like comparison. Per-iteration cost depends on the crop size, not the image size, so the light copy would not be faster to train. Trade-off: a 256 crop at full magnification sees a 4× smaller field than the authors' 512 crops, which the report must state. |
 | 2026-11-26 | Batch 1 (the authors' ASP setting), not batch 4. | Both fit in VRAM (1.4 vs 4.5 GB). Batch 4 saves only ~1 h and makes 4× fewer optimizer steps, a different regime from the published recipe. |
 | 2026-11-26 | Test inference: 256 tiles with 50% overlap, fixed before training. No val choice between full-image and tiled inference. | It is the same mode as the baseline. Full-image inference at 1024 suffers from the instance-norm train/test size gap measured on the baseline. |
+| 2026-11-27 16:02 | Phase 3b run b (`asp256dab`) was stopped at epoch 15 instead of being run to 40 epochs. It is not restarted with a fix until Rayan says so. | Rule: stop on divergence. Val KID got worse at three checks in a row while the same recipe without the term improved, D was close to 0, and the samples took on a pink tint. C1 had not started to move (ρ 0.09). Even at its best epoch the run is far from C3 (0.085 vs ≤ 0.037), so the remaining 5.5 h of GPU would not change the verdict. Any fix, such as a smaller λ or the term only on registered pairs, changes the plan, and Rayan decides. |
 | 2026-11-26 12:50 | The ASP run `asp256d5` was stopped at epoch 20 after a GAN collapse (val KID 0.075 → 0.276, H&E-coloured outputs). Restarted from scratch with a 4-layer discriminator and a collapse guard. | Rayan's rule: stop on divergence, record the cause, fix it, then restart. The cause is a discriminator sized for 512 crops; see "Running now". A restart from scratch costs about 2 h more than resuming, but warm-starting G with a fresh D would mix two recipes. |
 | 2026-11-26 14:50 | The second ASP run continues even though its val DAB error rose at epoch 10 (0.020 → 0.027) while KID improved (0.090 → 0.050). | It is not a divergence: losses are finite and D is balanced. The ASP-weighted decay phase (epochs 30–40) targets exactly this mismatch. The selection criterion (val KID) was fixed before training and is not changed after seeing the results. The report will show DAB error and the classifier next to KID, so a realistic-but-wrong model cannot pass as good. |
 | 2026-11-26 | Uncertainty pass on **all 977 test images**, about 7.5 h, overnight 26→27 Nov (Rayan's choice). | It uses the same test set as the baseline's analysis, and a 300-image subset would widen the confidence intervals. The eval script starts by itself after training exits cleanly (log `logs/asp256_eval.log`). |
