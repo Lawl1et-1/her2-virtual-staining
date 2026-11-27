@@ -38,7 +38,7 @@
 
 ## Running now: Phase 3b run b `asp256dab` (DAB term), started 2026-11-27 10:50 with Rayan's go
 
-- Command: `.venv/Scripts/python -m her2vs.train_asp --config configs/asp_her2dab256.yaml`; log `logs/asp256dab_train.log`; checkpoints `checkpoints/asp256dab_seed42/`. Resume after a crash: rerun the same command.
+- Command: `.venv/Scripts/python -m her2vs.train_asp --config configs/asp_her2dab256.yaml`; log `logs/asp256dab_train.log`; checkpoints `checkpoints/asp256dab_seed42/`. **If the PC shuts down:** `latest.pt` is saved every 250 iterations (about 50 s), so at most about a minute of training is lost. Rerun the same command from the repo root and it resumes from `latest.pt` (append to the log with `>>` so the earlier lines are kept). Nothing else needs redoing.
 - Only change vs `asp256`: `lambda_her2: 50` × |mean DAB(generated crop) − mean DAB(real crop)|. Same seed, 40 epochs, val-KID selection, collapse guard.
 - Measured: 0.19 s/it, < 1 GB VRAM; weighted HER2 term 0.15–1.7 in the first 200 iterations. **Expected end of training: about 20:00 on 27 Nov** (7.5 h + 8 val passes).
 - Each val line now also logs the generated mean DAB per level (`dab_fake_L0..3`) and its Spearman ρ with the level, to follow criterion C1 during training. The decision itself uses the full 390-image val evaluation after training (`PHASE3B_PLAN.md`, section 3).
