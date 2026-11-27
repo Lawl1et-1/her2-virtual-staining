@@ -1,0 +1,109 @@
+{
+  "name": "asp256",
+  "split": "test",
+  "n_images": 968,
+  "well_corresponding_threshold_ncc_s32": 0.3783,
+  "subsets": {
+    "all": {
+      "n_images": 968,
+      "n_blocks": 200771,
+      "correlation": {
+        "pooled_blocks": {
+          "rho": 0.07318316796683627,
+          "ci95": [
+            0.03742408475529144,
+            0.10431670967158231
+          ]
+        },
+        "within_image_median": {
+          "rho": 0.17654305721042038,
+          "ci95": [
+            0.14984087617090452,
+            0.20830515539406272
+          ]
+        },
+        "image_level": {
+          "rho": 0.07647581668065109,
+          "ci95": [
+            0.029092539350984634,
+            0.12311569732645258
+          ]
+        },
+        "pooled_blocks_mag_vs_err": 0.0900506971506761,
+        "pooled_blocks_unc_vs_mag": 0.6625751585126541,
+        "pooled_blocks_partial_given_mag": 0.018121549034896673
+      },
+      "sparsification": {
+        "uncertainty": {
+          "AUSE": 0.48391210731165435,
+          "AURG": 0.09515170604647218
+        },
+        "dab_magnitude": {
+          "AUSE": 0.4223191158542055,
+          "AURG": 0.1567446975039211
+        },
+        "random": {
+          "AUSE": 0.5790638133581265,
+          "AURG": 0.0
+        }
+      },
+      "per_level_rho": {
+        "0": 0.1705437665733388,
+        "1+": 0.053455773377067084,
+        "2+": 0.02305930118723746,
+        "3+": 0.1646192561217036
+      }
+    },
+    "well_corresponding": {
+      "n_images": 322,
+      "n_blocks": 57653,
+      "correlation": {
+        "pooled_blocks": {
+          "rho": 0.015282419223505725,
+          "ci95": [
+            -0.038118756460614786,
+            0.07683787104533471
+          ]
+        },
+        "within_image_median": {
+          "rho": 0.23418636978133767,
+          "ci95": [
+            0.19184086662430305,
+            0.25871838521400775
+          ]
+        },
+        "image_level": {
+          "rho": -0.015627962513305758,
+          "ci95": [
+            -0.10014439029171504,
+            0.06398974050848377
+          ]
+        },
+        "pooled_blocks_mag_vs_err": -0.02495757024968563,
+        "pooled_blocks_unc_vs_mag": 0.6487723567299299,
+        "pooled_blocks_partial_given_mag": 0.041372838493660906
+      },
+      "sparsification": {
+        "uncertainty": {
+          "AUSE": 0.45913395849265254,
+          "AURG": 0.06441751744113078
+        },
+        "dab_magnitude": {
+          "AUSE": 0.47082714761392935,
+          "AURG": 0.052724328319854
+        },
+        "random": {
+          "AUSE": 0.5235514759337834,
+          "AURG": 0.0
+        }
+      },
+      "per_level_rho": {
+        "0": 0.12128462081714056,
+        "1+": -0.022364327350962495,
+        "2+": -0.008164529961973843,
+        "3+": 0.16907295734003028
+      }
+    }
+  },
+  "verdict": "Uncertainty predicts error better than random, but NOT better than the trivial predicted-DAB baseline: it mostly says 'brown areas are risky'."
+}

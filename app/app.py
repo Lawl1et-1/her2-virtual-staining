@@ -301,9 +301,13 @@ with c1:
     st.markdown("**H&E input vs generated HER2 IHC** (drag the slider)")
     components.html(slider_html(he, fake, "H&E", "generated IHC"), height=660)
 with c2:
+    _rep = json_or_none(f"results/classifier/report_{model}_test.json") or {}
+    _bal = (_rep.get(model) or {}).get("balanced_accuracy")
+    _acc_note = (f" On this model's generated test images it finds the right level with balanced accuracy "
+                 f"{_bal:.0%} (chance: 25%), so treat this score as unreliable." if _bal is not None else "")
     score_box("Score on the generated IHC", gen_row,
               "Classifier trained on real IHC; on generated images its confidence is not calibrated "
-              "(see Phase 4 report). Labels in BCI are slide-level.")
+              "(see Phase 4 report)." + _acc_note + " Labels in BCI are slide-level.")
     if real_ihc is not None:
         score_box("Score on the real IHC (same tissue block, adjacent section)", real_row)
         st.markdown(f"Slide-level label: **{idx.set_index('name').loc[name, 'her2']}**")

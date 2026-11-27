@@ -1,6 +1,6 @@
 # Project state
 
-*Last updated: 2026-11-26 morning (local ASP training started). Keep this file current; it is the hand-over between sessions.*
+*Last updated: 2026-11-27 morning (ASP trained and evaluated; `PHASE3_REPORT.md` written). Keep this file current; it is the hand-over between sessions.*
 
 **Goal:** H&E → HER2 IHC virtual staining on BCI, with an uncertainty map that shows where the generated image is unreliable, and a check that the map really flags errors. The jury mostly judges the **demo**.
 
@@ -16,11 +16,11 @@
 | 1. Data pipeline | done: index, leakage-safe splits, paired augmentations, misalignment analysis | `src/her2vs/data/`, `PHASE1_REPORT.md` |
 | 1b. Light copy (Plan B) | done: `data/raw/BCI_light512.zip`, 1.27 GB, complete (4,873 + 4,873), 512 px JPEG q95 4:4:4. Loader falls back from `.png` to `.jpg` | `data/make_light_copy.py` |
 | 2. Baseline Pyramid Pix2Pix | trained locally (GTX 1660 Ti, FP32, 256 crops, 100 epochs). Weak: GAN collapse from epoch ~32; generated images lose the HER2 level (classifier at chance) | `PHASE2_REPORT.md` |
-| 3. ASP + dropout, MC Dropout uncertainty, ensemble flag (off) | code done and tested on CPU. **Main run now trains LOCALLY** on the GTX 1660 Ti (`configs/asp_local256.yaml`, run `asp256`, see "Running now"). The earlier Kaggle run (light copy) is no longer the plan | `src/her2vs/train_asp.py`, `notebooks/03_train_asp.ipynb`, `KAGGLE_ASP.md` |
-| 3b. Uncertainty analysis (oracle / random / predicted-DAB references, bootstrap CIs) | code done; run on the baseline at 50% overlap (final): TTA-only uncertainty does **not** predict error (pooled Spearman -0.02 [-0.07, 0.02], AURG 0.10 vs 0.14 for predicted DAB; image-level AUROC for misclassification 0.39) | `src/her2vs/eval/uncertainty_analysis.py` |
-| 4. HER2 classifier | trained on real IHC (bal. acc 0.95 on real test). Baseline outputs score at chance. Report: confusion matrix, per-level recall/precision/F1, agreement with the score on the real pair, and the uncertainty link (AUROC of uncertainty for misclassified images, overall and per level, error rate by uncertainty tercile) | `src/her2vs/classifier.py` |
-| 5. Demo (Streamlit) | works on the baseline's precomputed results: slider, uncertainty overlay with opacity, re-check boxes, HER2 score with confidence, banner, live upload mode. Jury polish done: a "how to read" panel, readable model names, automatic typical/best/worst case per HER2 level (only tissue-rich, well-corresponding pairs), a side-by-side model comparison, and a sidebar model card | `app/app.py`, `app/demo_utils.py`, `results/demo/test_tissue.csv` |
-| 6. README + figures | README up to date for what is measured; figures for the baseline. ASP results pending | `README.md`, `results/figures/` |
+| 3. ASP + dropout, MC Dropout uncertainty, ensemble flag (off) | **done**: trained locally (`asp256`, 40 epochs, 4-layer D), selected epoch 40 by val KID. Test: KID 0.031 (baseline 0.146), block DAB error 0.0168 (0.0190), but the brown amount is flat across HER2 levels | `PHASE3_REPORT.md`, `configs/asp_local256.yaml` |
+| 3b. Uncertainty analysis (oracle / random / predicted-DAB references, bootstrap CIs) | done for both. Baseline (TTA only): does **not** predict error. ASP (MC Dropout × flip, 977 images): within-image ρ 0.18 [0.15, 0.21], but mostly tracks predicted brown (ρ 0.66; AURG 0.095 vs 0.157 trivial); image-level AUROC for misread HER2 0.45 | `src/her2vs/eval/uncertainty_analysis.py`, `PHASE3_REPORT.md` |
+| 4. HER2 classifier | trained on real IHC (bal. acc 0.95 on real test). Generated images of both models score at chance (ASP bal. acc 0.29, κ 0.01; baseline 0.25). Report: confusion matrix, per-level recall/precision/F1, agreement with the score on the real pair, and the uncertainty link (AUROC of uncertainty for misclassified images, overall and per level, error rate by uncertainty tercile) | `src/her2vs/classifier.py` |
+| 5. Demo (Streamlit) | works on the precomputed results of ASP (default) and the baseline: slider, uncertainty overlay with opacity, re-check boxes, HER2 score with confidence, banner, live upload mode. Jury polish done: a "how to read" panel, readable model names, automatic typical/best/worst case per HER2 level (only tissue-rich, well-corresponding pairs), a side-by-side model comparison, and a sidebar model card | `app/app.py`, `app/demo_utils.py`, `results/demo/test_tissue.csv` |
+| 6. README + figures | README has the measured results of both models (incl. negative ones); figures for ASP and the baseline | `README.md`, `results/figures/` |
 
 ## Kaggle ASP run (launched by Rayan on 2026-11-25; superseded by the local run, kept for reference)
 
@@ -36,27 +36,13 @@
   5. Status *Error* or *Cancelled* → open the log and search for `Traceback`.
   6. After download: `Expand-Archive -Force $HOME\Downloads\asp_results.zip -DestinationPath .` then `bash scripts/after_asp.sh`.
 
-## Running now
+## ASP run `asp256` (finished 2026-11-26 21:03; evaluation finished 2026-11-27 06:00)
 
-**Local ASP training, run `asp256` (second attempt, 4-layer discriminator).** Restarted on 2026-11-26 at 12:55 after the first attempt collapsed (see below). Rayan asked to train locally instead of on Kaggle; nothing was uploaded to Kaggle.
-- Command: `.venv/Scripts/python -m her2vs.train_asp --config configs/asp_local256.yaml`.
-- Log: `logs/asp256_train.log`. Checkpoints: `checkpoints/asp256_seed42/` (`latest.pt` every 250 iterations; `G_epoch010/020/030.pt`; `G_best_val.pt` at the lowest val KID; `G_final.pt`).
-- **Resume after a crash or reboot:** rerun the same command. It resumes from `latest.pt`.
-- **Setup:**
-  - full-resolution BCI (`data/raw/BCI_dataset`, 1024 px PNG), random 256 px crops, FP32, batch 1;
-  - **discriminator with 4 layers**;
-  - 40 epochs × 3,506 iterations, with ASP weighting in the decay phase (epochs 30–40);
-  - ensemble off.
-- **Measured speed:** 0.175 s/it, VRAM < 1 GB. 40 epochs = 6.9 h of training. Validation costs about 12 min each (measured on the first attempt: 5 epochs + val = 64 min, against 51.5 min of training), with 8 checks. **Expected end: around 21:30.**
-- **Guards:**
-  - `check_finite` stops the run before a NaN/inf loss updates the weights.
-  - **New `eval.collapse_factor: 2.0`:** training stops if val KID rises above 2× its best. `G_final.pt` is then saved and the evaluation proceeds with `G_best_val.pt`.
-  - A watcher wakes the session on every val line, COLLAPSE, Traceback or non-finite loss.
-- **After training (automatic):** a background job starts `bash scripts/after_asp_local.sh` (log `logs/asp256_eval.log`) when training exits with code 0. It runs:
-  - test metrics at 256 tiles and 50% overlap, for `G_best_val.pt` and for `G_final.pt` (as `asp256_final`);
-  - uncertainty on all 977 test images (~7.5 h);
-  - the Phase 3 analysis, the classifier, and the figures.
-  **Expected end: about 06:30 on 27 Nov.** Then `PHASE3_REPORT.md`.
+**Local ASP training, run `asp256` (second attempt, 4-layer discriminator).** Started 2026-11-26 12:55 after the first attempt collapsed (see below). Rayan asked to train locally instead of on Kaggle; nothing was uploaded to Kaggle.
+- Command: `.venv/Scripts/python -m her2vs.train_asp --config configs/asp_local256.yaml`; log `logs/asp256_train.log`; checkpoints `checkpoints/asp256_seed42/`.
+- Setup: full-resolution BCI, random 256 px crops, FP32, batch 1, 4-layer discriminator, 40 epochs × 3,506 iterations, ensemble off, collapse guard at 2× best val KID (never triggered).
+- Measured: 0.175 s/it, VRAM < 1 GB, 8 h 08 min wall time including 8 val passes. No NaN, no collapse.
+- Evaluation: `bash scripts/after_asp_local.sh` started automatically and finished at 06:00 (log `logs/asp256_eval.log`, exit 0). Results and their reading: **`PHASE3_REPORT.md`**.
 
 **Validation progress, second attempt (4-layer D):**
 
@@ -97,18 +83,19 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 
 ## Next steps
 
-1. **Local ASP run `asp256`** (see "Running now"), then `bash scripts/after_asp_local.sh` and `PHASE3_REPORT.md`. The Kaggle light-copy run is optional now: if it finished, its `asp_light` results can still be compared with `after_asp.sh`.
-2. ~~After the baseline rerun: update the baseline tables~~ (done 2026-11-26 00:35).
-3. **After the Kaggle run:** extract `asp_results.zip`, run `bash scripts/after_asp.sh`, then write the Phase 3/4 results for ASP, including negative ones. The demo picks up ASP automatically and lists it first.
-4. **Demo with ASP:** the "how to read" panel, curated cases, comparison row and model card are done. What remains needs ASP's results: check the light-copy display, and the side-by-side baseline vs ASP on the typical cases.
-5. **Only if ASP's MC Dropout uncertainty is weak:** the 3-model ensemble (`ensemble.enabled: true`, 2–3 more Kaggle sessions).
-6. **Final README and figures,** then merge `night-work` into `main` once Rayan confirms.
-7. Optional: `kaggle_upload/her2vs_code.zip` is already rebuilt locally from `a27f72c` (not uploaded). Upload it as a new version of `her2vs-code`. Needed only if a resume should also carry the newer evaluation code. Training is unaffected.
+1. **Rayan:** read `PHASE3_REPORT.md`, then decide whether to merge `night-work` into `main`.
+2. **Demo rehearsal with ASP:** check the typical cases per HER2 level and the side-by-side baseline vs ASP. On stage, say plainly that the generated stain does not carry the HER2 level (3+ example in `results/figures/examples_asp256.png`).
+3. Optional, each a new training run (not started, needs Rayan's go): an image-level HER2 loss (frozen classifier or per-level DAB target) to make the stain carry the level; training on larger fields; the 3-model ensemble to test whether between-model disagreement flags whole-image errors.
+4. Optional: the Kaggle light-copy run (`asp_light`), if it finished, can still be compared with `scripts/after_asp.sh`.
 
 ## Decisions log
 
 | when | decision | why |
 |---|---|---|
+| 2026-11-27 06:10 | ASP is reported as: realism works, block DAB error partly, HER2 level **does not**. The headline is not KID. | Mean brown of ASP outputs is flat across levels (0.027 → 0.030 for 0 → 3+, real IHC 0.015 → 0.050) and the classifier reads generated images at chance (κ 0.01). Leading with the 4.7× KID gain would oversell a model that does not predict HER2. |
+| 2026-11-27 06:10 | The uncertainty map is reported as "partly works": better than the baseline's, but mostly a brown-area detector. | Within-image ρ 0.18 with a CI excluding 0, but the partial correlation given predicted brown is 0.02–0.04 and predicted brown beats it on all pairs (AURG 0.157 vs 0.095). The slight lead on well-corresponding pairs (0.064 vs 0.053) has no CI and is not claimed. |
+| 2026-11-26 21:05 | `asp256_final` was left in the eval script although it equals `asp256` (weights checked identical). | Editing a bash script while bash is running it can corrupt the run. The cost was ~1 h of an overnight job, and identical outputs confirm the evaluation is deterministic. |
+| 2026-11-26 20:05 | Epoch 35 (best DAB error, PSNR, SSIM at the time, worse KID) was not switched in as the reported model. | The selection rule was fixed before training; switching after seeing val numbers is selecting by hand. In the end epoch 40 was best on both. |
 | 2026-11-25 night | Phase 4 and 5 were already built, so the overnight work filled gaps instead of rewriting them. | Rewriting tested code the night before the demo adds risk and gains nothing. |
 | 2026-11-25 night | Per-level recall/precision/F1 are added to the classifier metrics. | A single balanced accuracy hides which HER2 level the generator destroys. The baseline mostly collapses to one level. |
 | 2026-11-25 night | The uncertainty ↔ misclassification analysis is now a pure function, `uncertainty_link`, with unit tests. It adds the error rate per uncertainty tercile. | The analysis can be tested without data, and the terciles are a number the jury can read ("high-uncertainty images are wrong X% of the time vs Y%"). |

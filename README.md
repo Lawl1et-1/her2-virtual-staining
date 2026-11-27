@@ -10,13 +10,26 @@ The project trains a model that turns an H&E image of breast cancer tissue into 
 |---|---|---|
 | Data index, splits, exploration (Phase 1) | `data/`, `src/her2vs/data/`, `PHASE1_REPORT.md` | done |
 | Baseline: Pyramid Pix2Pix (Phase 2) | `src/her2vs/train_pix2pix.py`, `configs/pyramidp2p*.yaml` | trained locally (100 epochs), evaluated: see `PHASE2_REPORT.md` (weak: generated images lose the HER2 level) |
-| Main model: ASP + dropout (Phase 3) | `src/her2vs/train_asp.py`, `src/her2vs/models/asp.py`, `notebooks/03_train_asp.ipynb` | code ready and smoke-tested; Kaggle run ready to launch: see **`KAGGLE_ASP.md`** |
-| Uncertainty: MC Dropout x test-time flips, optional 3-model ensemble | `src/her2vs/uncertainty.py` | code ready |
-| Does uncertainty flag errors? (Phase 3) | `src/her2vs/eval/uncertainty_analysis.py` | run on the baseline (flip-only uncertainty: does NOT predict error); ASP pending |
-| HER2 score from the generated image (Phase 4) | `src/her2vs/classifier.py`, `configs/classifier.yaml` | trained on real IHC; baseline outputs score at chance; ASP pending |
-| Demo (Phase 5) | `app/app.py` | runs on precomputed results |
+| Main model: ASP + dropout (Phase 3) | `src/her2vs/train_asp.py`, `src/her2vs/models/asp.py`, `configs/asp_local256.yaml` | trained locally (40 epochs, 256 crops), evaluated: see **`PHASE3_REPORT.md`** (far more realistic than the baseline, but the stain still does not carry the HER2 level). Kaggle route kept in `KAGGLE_ASP.md`, not used |
+| Uncertainty: MC Dropout x test-time flips, optional 3-model ensemble | `src/her2vs/uncertainty.py` | run on all 977 test images (8 MC passes x 2 flips); ensemble not run |
+| Does uncertainty flag errors? (Phase 3) | `src/her2vs/eval/uncertainty_analysis.py` | baseline: does NOT predict error. ASP: weakly predicts block error, mostly by tracking predicted brown; does not flag misread images |
+| HER2 score from the generated image (Phase 4) | `src/her2vs/classifier.py`, `configs/classifier.yaml` | trained on real IHC (95% on real IHC); generated images from both models score at chance |
+| Demo (Phase 5) | `app/app.py` | runs on precomputed results; ASP is the default model |
 
-Results will be added to this README only once they have been measured, including the ones that turn out negative.
+## Results so far (test split, 977 pairs)
+
+| | KID ↓ | FID ↓ | block DAB error ↓ | HER2 score read from the generated image (balanced acc., chance 0.25) |
+|---|---|---|---|---|
+| ASP, epoch 40 (main model) | **0.031** | **68** | **0.0168** | 0.29 |
+| Pyramid Pix2Pix baseline | 0.146 | 179 | 0.0190 | 0.25 |
+| control: real IHC of another pair, same level | – | – | 0.0239 | – |
+| real IHC, for reference | – | – | – | 0.95 |
+
+- **Works:** ASP's images look like real IHC (KID 4.7x lower than the baseline's).
+- **Partly works:** block stain error is the best of all runs, and ASP's uncertainty map correlates with error within images, but mostly because it marks brown areas.
+- **Doesn't work yet:** the amount of brown is the same for HER2 0 and 3+ tissue, so the HER2 level cannot be read from the generated image, and the uncertainty map does not warn about it.
+
+Details: `PHASE2_REPORT.md`, `PHASE3_REPORT.md`.
 
 ## Data
 
@@ -60,11 +73,11 @@ python data/explore.py
 python -m her2vs.train_pix2pix --config configs/pyramidp2p_local.yaml
 bash scripts/after_baseline.sh    # picks full-image vs tiled inference on VAL, evaluates on test, trains the HER2 classifier
 
-# Phase 3: ASP on Kaggle (T4), step by step in KAGGLE_ASP.md:
-python scripts/make_kaggle_code.py      # code zip to upload as a private Kaggle dataset (with BCI_light512.zip)
-# run notebooks/03_train_asp.ipynb on Kaggle, download asp_results.zip, extract it into the repo root, then
-# Phase 3 analysis + Phase 4 HER2 score on the generated images:
-bash scripts/after_asp.sh               # name asp_light (light copy) or asp (full size), detected
+# Phase 3: ASP, local GTX 1660 Ti (FP32, batch 1, 256 crops, ~7 h + 6 val passes), then
+# test metrics, uncertainty (977 images, ~7.5 h), Phase 3 analysis, Phase 4 HER2 score, figures:
+python -m her2vs.train_asp --config configs/asp_local256.yaml
+bash scripts/after_asp_local.sh
+# (alternative Kaggle route: KAGGLE_ASP.md, notebooks/03_train_asp.ipynb, scripts/after_asp.sh)
 
 # Phase 5: demo
 streamlit run app/app.py
