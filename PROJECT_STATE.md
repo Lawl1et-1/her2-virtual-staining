@@ -36,6 +36,14 @@
   5. Status *Error* or *Cancelled* → open the log and search for `Traceback`.
   6. After download: `Expand-Archive -Force $HOME\Downloads\asp_results.zip -DestinationPath .` then `bash scripts/after_asp.sh`.
 
+## Running now: Phase 3b run a `asp256reg` (registration), started 2026-11-27 16:43 with Rayan's go
+
+- Command: `.venv/Scripts/python -m her2vs.train_asp --config configs/asp_reg256.yaml >> logs/asp256reg_train.log 2>&1`. It runs as a detached Windows process; checkpoints are in `checkpoints/asp256reg_seed42/`.
+- **If the PC shuts down:** rerun the same command from the repo root. It resumes from `latest.pt`, which is saved every 250 iterations.
+- Only change vs `asp256`: 818 pairs are warped onto their H&E, 1,241 are used as they are, and 2,814 get no paired losses. The GAN and unpaired PatchNCE still see every pair. Same seed, 40 epochs, val-KID selection and collapse guard.
+- Measured: 0.17 s/it. **Expected end: about 00:45 on 28 Nov** (6.5 h training + 8 val passes).
+- Same watch as run b: stop on a sustained KID rise with D close to 0 or pink-tinted samples. After training: full val evaluation, classifier on val (`--ckpt checkpoints/her2_classifier/best.pt`), then the C1–C4 decision. Test only if it passes.
+
 ## Phase 3b run b `asp256dab` (DAB term): started 2026-11-27 10:50 with Rayan's go, STOPPED 16:02 at epoch 15
 
 - Command: `.venv/Scripts/python -m her2vs.train_asp --config configs/asp_her2dab256.yaml`; log `logs/asp256dab_train.log`; checkpoints `checkpoints/asp256dab_seed42/`. **If the PC shuts down:** `latest.pt` is saved every 250 iterations (about 50 s), so at most about a minute of training is lost. Rerun the same command from the repo root and it resumes from `latest.pt` (append to the log with `>>` so the earlier lines are kept). Nothing else needs redoing.
