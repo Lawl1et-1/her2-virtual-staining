@@ -93,6 +93,7 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 
 | when | decision | why |
 |---|---|---|
+| 2026-11-27 | Rayan reviewed the Phase 3b success criteria and kept all of them as written in `PHASE3B_PLAN.md` (noise margins for KID / block DAB error, classifier ≥ 0.45, all three DAB-vs-level parts). | Fixed before any run. |
 | 2026-11-27 | Phase 3b success bar for the classifier is set against the current model on val (≥ 0.45), not against chance (0.25). | The current ASP already scores 0.36 [0.30, 0.43] on val (0.29 on test): val shares slides with train, so "beats 0.25" would pass an unchanged model. |
 | 2026-11-27 | Candidate a warps a pair only if it beats the registered mismatched control AND raises 8 px NCC by > 0.02. | Registration also lifts random pairs (control median NCC at 32 px: -0.01 -> 0.32), and some large shifts pass at tissue scale while cell-scale NCC drops. |
 | 2026-11-27 | Candidate b uses a DAB-amount term against the real crop, not the evaluation classifier as a loss. | A loss from the judge would train the generator to please it; the DAB term needs no extra model and tolerates misalignment inside the crop. |
