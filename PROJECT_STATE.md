@@ -48,6 +48,7 @@
 | epoch 10 | 0.060 | 0.0192 | 0.014 / 0.014 / 0.014 / 0.015 | 0.08 | 0.050 / 0.090 |
 | epoch 15 | 0.061 | 0.0170 | 0.018 / 0.019 / 0.019 / 0.019 | 0.10 | 0.039 / 0.109 |
 | epoch 20 (20:55) | 0.034 | 0.0170 | 0.019 / 0.020 / 0.020 / 0.021 | 0.21 | 0.032 / stopped |
+| epoch 25 (21:45) | 0.044 | 0.0167 | 0.019 / 0.020 / 0.020 / 0.021 | 0.15 | 0.036 / stopped |
 
 - Epochs 10–20: no divergence. KID keeps improving, unlike run b, and is level with `asp256` at epoch 20. D loss stays low (about 0.005–0.01) but steady. For the first time, ρ(level, gen. DAB) has moved, from 0.04 to 0.21. The 3+ − 0 gap is still small (0.0015; C1 needs 0.011). The final decision uses the full val run after epoch 40.
 
