@@ -1,6 +1,18 @@
 # Phase 3b plan: making the generated stain carry the HER2 level
 
-> Plan only. No training run has been started. Each run waits for Rayan's go.
+> **Result for candidate b (run `asp256dab`): no effect, and realism got worse.** Stopped at epoch 15 of 40 as a slow divergence: val KID went 0.085 → 0.090 → 0.109, D loss was close to 0, and samples turned pink. Its best checkpoint (epoch 5) on the full val split:
+>
+> | | candidate b | current ASP | criterion |
+> |---|---|---|---|
+> | generated DAB for 0 / 1+ / 2+ / 3+ | 0.023 / 0.023 / 0.023 / 0.023 | 0.027 / 0.029 / 0.029 / 0.029 | C1: rising, ρ ≥ 0.25, gap ≥ 0.011 — **fails** |
+> | ρ(level, generated DAB) | 0.04 [−0.06, 0.13] | 0.105 [0.00, 0.20] | |
+> | classifier balanced accuracy | 0.29 [0.23, 0.34] | 0.36 [0.30, 0.43] | C2: ≥ 0.45 — **fails** |
+> | KID | 0.088 ± 0.009 | 0.032 ± 0.005 | C3: ≤ 0.037 — **fails** |
+> | block DAB error | 0.0165 | 0.0166 | C4: ≤ 0.0171 — passes |
+>
+> **Likely cause.** For about 70% of pairs, the real crop shows different tissue, so its mean DAB is mostly noise relative to the input. The term then pushes whole-crop colour shifts that the discriminator spots easily, and these carry no level information. Details are in `PROJECT_STATE.md`. Test was not run. Candidate a has not been run yet.
+>
+> The plan below is unchanged from before the run.
 
 **Problem (`PHASE3_REPORT.md`).** ASP's mean DAB is flat across HER2 levels (0.027 → 0.030 for 0 → 3+), while real IHC goes from 0.015 to 0.050. Two causes are likely:
 - the pixel losses compare against an IHC section that does not line up with the input;

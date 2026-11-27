@@ -57,7 +57,12 @@
   - the step-52000 samples take on an H&E-pink tint, the same first sign as the `asp256d5` collapse.
 - The level signal it was meant to create did not appear: ρ(level, generated DAB) was 0.04 → 0.07 → 0.09, still below the current model's 0.105, and the 3+ − 0 gap was 0.002 (C1 needs ≥ 0.011).
 - **Likely cause.** The recipe is identical to `asp256` apart from the DAB term, and D started winning from epoch 4. The per-crop target is the mean DAB of a real crop that, for about 70% of pairs, shows different tissue (registration check). It therefore tells G to shift the colour of the whole crop up or down more or less at random. A global colour drift is easy for D to spot, while it carries no level information. That fits both the weaker realism and the absence of a level signal.
-- **For the record:** the epoch-5 best checkpoint is evaluated on the full val split with the same protocol (`logs/asp256dab_val_eval.log`).
+- **Formal val decision (390 images, the same protocol as the reference) for the epoch-5 best checkpoint: NO EFFECT.**
+  - C1 fails: generated DAB per level is 0.023 / 0.023 / 0.023 / 0.023; the 3+ − 0 gap is 0.0002; ρ is 0.04 [−0.06, 0.13], against 0.105 for the current model.
+  - C2 fails: classifier balanced accuracy is 0.29 [0.23, 0.34], against 0.36 for the current model; it predicts 0 for 62% of images.
+  - C3 fails: KID is 0.088 ± 0.009 (bar ≤ 0.037); FID is 131.7.
+  - C4 passes: block DAB error is 0.0165 (bar ≤ 0.0171).
+  - Files: `results/asp256dab/summary_val.json`, `per_image_val.csv` and `results/classifier/pred_asp256dab_val.csv`. Test is not run, as the plan says.
 
 - Epoch 10: KID did not improve (`asp256` had dropped to 0.050 by this point). This is not a collapse: the guard trips at 0.17, losses are finite, and the step-34000 samples look like plausible IHC, close to `asp256`'s. The run continues to 40 epochs as planned; checkpoint selection is by val KID, so a weaker realism shows up directly in C3. Generated DAB is still flat across levels.
 
