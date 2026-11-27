@@ -45,6 +45,11 @@
 | val (200 img, in-training) | KID | block DAB err | gen. DAB 0 / 1+ / 2+ / 3+ | ρ(level, gen. DAB) | `asp256` / run b at same epoch (KID) |
 |---|---|---|---|---|---|
 | epoch 5 (17:42) | 0.072 | 0.0181 | 0.017 / 0.017 / 0.017 / 0.018 | 0.04 | 0.090 / 0.085 |
+| epoch 10 | 0.060 | 0.0192 | 0.014 / 0.014 / 0.014 / 0.015 | 0.08 | 0.050 / 0.090 |
+| epoch 15 | 0.061 | 0.0170 | 0.018 / 0.019 / 0.019 / 0.019 | 0.10 | 0.039 / 0.109 |
+| epoch 20 (20:55) | 0.034 | 0.0170 | 0.019 / 0.020 / 0.020 / 0.021 | 0.21 | 0.032 / stopped |
+
+- Epochs 10–20: no divergence. KID keeps improving, unlike run b, and is level with `asp256` at epoch 20. D loss stays low (about 0.005–0.01) but steady. For the first time, ρ(level, gen. DAB) has moved, from 0.04 to 0.21. The 3+ − 0 gap is still small (0.0015; C1 needs 0.011). The final decision uses the full val run after epoch 40.
 
 - Epoch 5: the best realism of the three runs at this point. Generated DAB is flat and paler than in `asp256`. Median D loss in epochs 2–4 was about 0.02, lower than `asp256` (0.07–0.11) and similar to run b, so it is watched at epoch 10.
 - Same watch as run b: stop on a sustained KID rise with D close to 0 or pink-tinted samples. After training: full val evaluation, classifier on val (`--ckpt checkpoints/her2_classifier/best.pt`), then the C1–C4 decision. Test only if it passes.
