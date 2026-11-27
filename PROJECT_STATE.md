@@ -48,6 +48,7 @@
 |---|---|---|---|---|---|
 | epoch 5 (12:00) | 0.085 | 0.0165 | 0.023 / 0.023 / 0.023 / 0.023 | 0.04 | 0.090, 0.020 |
 
+- **12:43: the run stopped** when the shell session that launched it closed. There was no training error and no traceback. Between about 12:15 and 12:43 it had also slowed from 0.20 to 0.62 s/it, cause unknown. **Resumed at 13:57** from `latest.pt` (step 24,500, epoch 7) as a detached Windows process, so it no longer depends on the session. It runs at 0.22 s/it, and the new expected end of training is **about 22:00 on 27 Nov**.
 - Epoch 5: realism on track with `asp256`, no level signal yet (flat DAB). Mean D loss in epoch 4 was 0.042, lower than `asp256` (0.10); watched as a possible early sign of the D overpowering G (the collapse guard is the hard stop).
 
 ## ASP run `asp256` (finished 2026-11-26 21:03; evaluation finished 2026-11-27 06:00)
