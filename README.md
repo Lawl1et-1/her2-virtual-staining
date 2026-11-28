@@ -99,7 +99,9 @@ bash scripts/after_asp_local.sh
 streamlit run app/app.py
 ```
 
-**Running the demo for the jury (on this PC).** Double-click `run_demo.bat` at the repo root. It checks that `.venv`, `results/precomputed/asp256` and the classifier weights are present, starts the app on http://localhost:8501 and opens the browser after a few seconds. The first start takes about 50 s while the libraries load. If the demo is already running, it just opens it. Close the window to stop the demo. Set `DEMO_PORT` to use another port. The demo is not hosted online: it reads BCI images, precomputed outputs and weights that are kept out of git.
+**Running the demo for the jury (on this PC).** Double-click `run_demo.bat` at the repo root. It checks that `.venv`, `results/precomputed/asp256` and the classifier weights are present, starts the app on http://localhost:8501 and opens the browser after a few seconds. The first start takes about 50 s while the libraries load. If the demo is already running, it just opens it. Close the window to stop the demo. Set `DEMO_PORT` to use another port. The full demo is not hosted online: it reads BCI images, precomputed outputs and weights that are kept out of git.
+
+**Static web version:** https://lawl1et-1.github.io/her2-virtual-staining-demo/ (GitHub Pages, public repo `Lawl1et-1/her2-virtual-staining-demo`). It's read-only and has 12 precomputed test cases: typical, best and worst per HER2 level, picked by the same rule as the app. It has the slider, uncertainty overlay, re-check boxes with an adjustable threshold, HER2 scores, the baseline side by side and the model card. Nothing is computed live, and there is no upload. Rebuild it with `python scripts/make_static_site.py ../her2-demo-site`, then commit and push in that folder. The page template is `site_template/index.html`.
 
 ## How the evaluation is set up to avoid fooling ourselves
 

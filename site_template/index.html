@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HER2 virtual staining</title>
+<meta name="description" content="Research prototype: generated HER2 IHC from H&E, with an uncertainty map. Not a diagnostic tool.">
+<style>
+:root{
+  --bg:#f7f6f3;--panel:#ffffff;--ink:#1d1f23;--muted:#5d636c;--line:#e2e0db;
+  --accent:#6a3d9a;--accent-ink:#ffffff;--warn-bg:#fdecec;--warn-ink:#8a1c1c;--warn-line:#f2c4c4;
+  --box:#00c8ff;--bar:#6a3d9a;--bar-real:#2f7d6d;--chip:#efedf5;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15161a;--panel:#1e2026;--ink:#ecedf0;--muted:#a4a9b3;--line:#33363e;
+    --accent:#b48be0;--accent-ink:#15161a;--warn-bg:#3a1717;--warn-ink:#ffc9c9;--warn-line:#5c2727;
+    --bar:#b48be0;--bar-real:#6cc3ae;--chip:#2a2733;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15161a;--panel:#1e2026;--ink:#ecedf0;--muted:#a4a9b3;--line:#33363e;
+  --accent:#b48be0;--accent-ink:#15161a;--warn-bg:#3a1717;--warn-ink:#ffc9c9;--warn-line:#5c2727;
+  --bar:#b48be0;--bar-real:#6cc3ae;--chip:#2a2733;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+.banner{background:var(--warn-bg);color:var(--warn-ink);border:1px solid var(--warn-line);border-radius:10px;padding:10px 14px;margin-bottom:18px}
+h1{font-size:clamp(22px,3.2vw,30px);line-height:1.2;margin:0 0 6px}
+h2{font-size:17px;margin:0 0 10px}
+h3{font-size:15px;margin:0 0 8px}
+.lede{color:var(--muted);margin:0 0 18px;max-width:820px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.controls{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;margin-bottom:16px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:transparent;color:var(--ink);padding:7px 14px;font:inherit;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.seg button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.label{color:var(--muted);font-size:13px;margin-right:8px}
+.grid-top{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
+@media (max-width:820px){.grid-top,.grid-3{grid-template-columns:minmax(0,1fr)}}
+.frame{position:relative;width:100%;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#000;touch-action:none}
+.frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cmp .clip{position:absolute;inset:0;overflow:hidden;clip-path:inset(0 50% 0 0)}
+.cmp .handle{position:absolute;top:0;bottom:0;left:50%;width:3px;margin-left:-1.5px;background:#fff;box-shadow:0 0 6px #000a;pointer-events:none}
+.cmp .knob{position:absolute;top:50%;left:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#fff;box-shadow:0 1px 6px #0008;pointer-events:none;display:grid;place-items:center;color:#333;font-size:14px}
+.tag{position:absolute;top:8px;background:#000b;color:#fff;padding:2px 8px;border-radius:5px;font-size:12px;pointer-events:none}
+.cmp-range{width:100%;margin-top:8px}
+.boxes div{position:absolute;border:2px solid var(--box);box-shadow:0 0 0 1px #0006}
+.cap{color:var(--muted);font-size:13px;margin:8px 0 0}
+.score{margin-bottom:16px}
+.score .big{font-size:26px;font-weight:650}
+.score .conf{color:var(--muted);font-size:13px;margin-left:6px}
+.bars{display:grid;grid-template-columns:30px 1fr 44px;gap:4px 8px;align-items:center;font-size:13px;margin-top:6px}
+.bars .track{height:10px;background:var(--chip);border-radius:5px;overflow:hidden}
+.bars .fill{height:100%;background:var(--bar)}
+.bars.real .fill{background:var(--bar-real)}
+.num{font-variant-numeric:tabular-nums;text-align:right;color:var(--muted)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.row input[type=range]{flex:1;min-width:140px}
+details{margin-top:16px}
+summary{cursor:pointer;font-weight:600}
+.card dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;margin:0}
+.card dt{color:var(--muted)}
+.card dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
+.note{border-left:3px solid var(--accent);padding:2px 0 2px 12px;margin:12px 0}
+footer{color:var(--muted);font-size:13px;margin-top:28px}
+a{color:var(--accent)}
+.err{color:var(--warn-ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="banner" role="alert"><strong>Research prototype, not a diagnostic tool.</strong> The generated IHC is a model's guess from H&amp;E. It must not be used for any clinical decision; HER2 status requires a real IHC/ISH test.</div>
+
+  <h1>Virtual HER2 staining from H&amp;E, with an uncertainty map</h1>
+  <p class="lede">Breast cancer tissue. Input: a routine H&amp;E image. Output: a generated HER2 immunohistochemistry (IHC) image, a map of where the model is unsure, and the HER2 score (0, 1+, 2+, 3+) read from the generated image. This page shows precomputed results on a fixed set of BCI test images; nothing is computed live.</p>
+
+  <div class="controls">
+    <div><span class="label">HER2 level (slide label)</span><span class="seg" id="lvl"></span></div>
+    <div><span class="label">Case</span><span class="seg" id="kind"></span></div>
+  </div>
+  <p class="cap" id="caseinfo" style="margin:-6px 0 16px"></p>
+
+  <div class="grid-top">
+    <section class="panel">
+      <h2>H&amp;E input vs generated HER2 IHC</h2>
+      <div class="frame cmp" id="cmp">
+        <img id="cmp-gen" alt="Generated HER2 IHC">
+        <div class="clip" id="cmp-clip"><img id="cmp-he" alt="H&amp;E input"></div>
+        <div class="handle" id="cmp-handle"></div><div class="knob" id="cmp-knob" aria-hidden="true">&#x2194;</div>
+        <span class="tag" style="left:8px">H&amp;E</span><span class="tag" style="right:8px">generated IHC</span>
+      </div>
+      <input class="cmp-range" id="cmp-range" type="range" min="0" max="100" value="50" aria-label="Comparison position">
+      <p class="cap">Drag across the image or use the slider. In real IHC, <strong>brown</strong> (DAB) membrane staining marks HER2 protein: the more and stronger the brown, the higher the score.</p>
+    </section>
+    <section class="panel">
+      <div class="score"><h3>Score on the generated IHC</h3><div id="s-gen"></div>
+        <p class="cap" id="s-gen-note"></p></div>
+      <div class="score"><h3>Score on the real IHC (adjacent section)</h3><div id="s-real"></div></div>
+      <p class="cap" id="s-label"></p>
+    </section>
+  </div>
+
+  <div class="grid-3">
+    <section class="panel">
+      <h3>Uncertainty overlay on the generated IHC</h3>
+      <div class="frame"><img id="ov-gen" alt="Generated IHC"><img id="ov-heat" alt="Uncertainty heatmap" style="opacity:.5"></div>
+      <div class="row" style="margin-top:8px"><label for="alpha">Opacity</label><input id="alpha" type="range" min="0" max="100" value="50"><span id="alpha-v" class="num">50%</span></div>
+      <p class="cap">Bright = the model's samples disagree there (MC Dropout &times; flips, <span id="nsamp"></span> samples per image). Shown on tissue only.</p>
+    </section>
+    <section class="panel">
+      <h3>Re-check with a real IHC test: <span id="nbox"></span></h3>
+      <div class="frame"><img id="bx-gen" alt="Generated IHC with boxed blocks"><div class="boxes" id="boxes"></div></div>
+      <div class="row" style="margin-top:8px"><label for="q">Threshold</label><input id="q" type="range" min="50" max="99" value="90"><span id="q-v" class="num">p90</span></div>
+      <p class="cap">Boxed 64&times;64 px blocks have uncertainty above this percentile of all test-set tissue blocks. Unboxed regions are <strong>not</strong> confirmed correct. <span id="verdict"></span></p>
+    </section>
+    <section class="panel">
+      <h3>Real IHC</h3>
+      <div class="frame"><img id="real" alt="Real IHC, adjacent section"></div>
+      <p class="cap">The true stain, from the <em>adjacent</em> tissue section. It is not cell-by-cell aligned with the H&amp;E, so compare regions, not single cells.</p>
+    </section>
+  </div>
+
+  <section class="panel" style="margin-top:16px">
+    <h2>Side by side: main model vs baseline</h2>
+    <div class="grid-3" style="margin-top:0">
+      <figure style="margin:0"><div class="frame"><img id="sb-gen" alt="ASP generated IHC"></div><figcaption class="cap" id="sb-gen-c"></figcaption></figure>
+      <figure style="margin:0"><div class="frame"><img id="sb-base" alt="Baseline generated IHC"></div><figcaption class="cap" id="sb-base-c"></figcaption></figure>
+      <figure style="margin:0"><div class="frame"><img id="sb-real" alt="Real IHC"></div><figcaption class="cap" id="sb-real-c"></figcaption></figure>
+    </div>
+  </section>
+
+  <div class="grid-top" style="margin-top:16px">
+    <section class="panel">
+      <h2>How to read this demo</h2>
+      <ol style="margin:0;padding-left:20px">
+        <li><strong>Slider:</strong> compare the H&amp;E input with the generated IHC.</li>
+        <li><strong>Real IHC:</strong> the true stain from the adjacent section; compare regions, not cells.</li>
+        <li><strong>Uncertainty:</strong> bright = the model's samples disagree. Boxed blocks are the ones to re-check with a real IHC test.</li>
+        <li><strong>HER2 score:</strong> a classifier trained on real IHC reads the generated image. If it reads the real IHC correctly but not the generated one, the generated image lost the HER2 information.</li>
+        <li><strong>Cases</strong> are chosen automatically from the test set by the HER2-channel (DAB) error: typical = median, best = lowest, worst = highest, among mostly-tissue, well-corresponding pairs. They are not hand-picked.</li>
+      </ol>
+      <p class="note"><strong>Tried and failed (Phase 3b):</strong> two changes aimed at making the generated brown follow the HER2 level. (a) Aligning each IHC image to its H&amp;E and training the pixel losses only on pairs that line up made images more realistic (KID 0.032 to 0.022 on val) but less faithful pixel by pixel. (b) Asking each generated crop for the same average brown as its real crop made images less realistic and was stopped early. In both, the HER2 level still could not be read from the generated image (classifier 0.37 and 0.29 balanced accuracy on val; the bar was 0.45). This demo therefore keeps the original ASP model.</p>
+    </section>
+    <section class="panel card">
+      <h2>Model card</h2>
+      <p class="cap" style="margin:0 0 10px">ASP + MC Dropout (main model), whole BCI test set. These numbers include negative results.</p>
+      <dl id="card"></dl>
+    </section>
+  </div>
+
+  <footer>
+    <p>Data: BCI dataset (Liu et al., <em>BCI: Breast Cancer Immunohistochemical Image Generation through Pyramid Pix2pix</em>, arXiv:2204.11425, 2022; <a href="https://bupt-ai-cz.github.io/BCI/">BCI website</a>), used for non-commercial research and demonstration under its licence. Images are downscaled to 640 px. HER2 labels in BCI are slide-level.</p>
+    <p>Research prototype. Not clinically validated, not a medical device.</p>
+  </footer>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const S = {lvl:null, kind:"typical", data:null};
+  const pct = x => (x*100).toFixed(0) + "%";
+
+  function seg(el, items, cur, on){
+    el.innerHTML = "";
+    items.forEach(v => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = v; b.setAttribute("aria-pressed", v === cur);
+      b.onclick = () => on(v); el.appendChild(b);
+    });
+  }
+
+  function scoreHTML(p, cls){
+    if(!p) return '<p class="cap">No prediction available.</p>';
+    const L = S.data.levels, k = p.indexOf(Math.max(...p));
+    let h = '<div><span class="big">' + L[k] + '</span><span class="conf">confidence ' + pct(p[k]) + '</span></div><div class="bars ' + cls + '">';
+    L.forEach((l,i) => { h += '<span>' + l + '</span><div class="track"><div class="fill" style="width:' + (p[i]*100).toFixed(1) + '%"></div></div><span class="num">' + pct(p[i]) + '</span>'; });
+    return h + '</div>';
+  }
+  function readAs(p){ if(!p) return "no HER2 score"; const k = p.indexOf(Math.max(...p)); return "read as " + S.data.levels[k] + " (" + pct(p[k]) + ")"; }
+
+  function current(){
+    return S.data.cases.find(c => c.tags.includes(S.kind + ":" + S.lvl));
+  }
+
+  function drawBoxes(c){
+    const q = $("q").value, thr = S.data.threshold_by_percentile[q];
+    const n = c.unc_block.length, box = $("boxes"); box.innerHTML = "";
+    let k = 0;
+    for(let r=0;r<n;r++) for(let j=0;j<n;j++){
+      if(c.unc_block[r][j] > thr && c.tissue_block[r][j] >= 0.5){
+        const d = document.createElement("div");
+        d.style.left = (j/n*100)+"%"; d.style.top = (r/n*100)+"%";
+        d.style.width = (100/n)+"%"; d.style.height = (100/n)+"%";
+        box.appendChild(d); k++;
+      }
+    }
+    $("q-v").textContent = "p" + q;
+    $("nbox").textContent = k + " region" + (k === 1 ? "" : "s") + " boxed";
+  }
+
+  function render(){
+    const c = current(); if(!c) return;
+    const im = k => "img/" + c.name + "_" + k + ".jpg";
+    $("cmp-gen").src = im("gen"); $("cmp-he").src = im("he");
+    ["ov-gen","bx-gen","sb-gen"].forEach(id => $(id).src = im("gen"));
+    $("ov-heat").src = "img/" + c.name + "_heat.png";
+    $("real").src = im("real"); $("sb-real").src = im("real"); $("sb-base").src = im("base");
+    $("caseinfo").textContent = "Test image " + c.name + ": slide label HER2 " + c.level + " (" + S.kind + " case; block DAB error " + c.dab_block_mae.toFixed(4) + ").";
+    $("s-gen").innerHTML = scoreHTML(c.p_gen, "");
+    $("s-real").innerHTML = scoreHTML(c.p_real, "real");
+    $("s-label").innerHTML = "Slide-level label: <strong>" + c.level + "</strong>";
+    $("sb-gen-c").textContent = "ASP + MC Dropout (main model): " + readAs(c.p_gen);
+    $("sb-base-c").textContent = "Pyramid Pix2Pix baseline: " + readAs(c.p_base);
+    $("sb-real-c").textContent = "Real IHC (adjacent section): " + readAs(c.p_real) + ", slide label " + c.level;
+    drawBoxes(c);
+  }
+
+  function controls(){
+    seg($("lvl"), S.data.levels, S.lvl, v => {S.lvl = v; controls(); render();});
+    seg($("kind"), S.data.kinds, S.kind, v => {S.kind = v; controls(); render();});
+  }
+
+  // before/after comparison: drag on the image, or use the range input (keyboard accessible)
+  function setPos(v){
+    v = Math.max(0, Math.min(100, v));
+    $("cmp-clip").style.clipPath = "inset(0 " + (100 - v) + "% 0 0)";
+    $("cmp-handle").style.left = v + "%"; $("cmp-knob").style.left = v + "%";
+    $("cmp-range").value = v;
+  }
+  const cmp = $("cmp");
+  function fromEvent(e){ const r = cmp.getBoundingClientRect(); setPos((e.clientX - r.left) / r.width * 100); }
+  cmp.addEventListener("pointerdown", e => { cmp.setPointerCapture(e.pointerId); fromEvent(e); });
+  cmp.addEventListener("pointermove", e => { if(cmp.hasPointerCapture(e.pointerId)) fromEvent(e); });
+  $("cmp-range").addEventListener("input", e => setPos(+e.target.value));
+
+  $("alpha").addEventListener("input", e => { $("ov-heat").style.opacity = e.target.value/100; $("alpha-v").textContent = e.target.value + "%"; });
+  $("q").addEventListener("input", () => { const c = current(); if(c) drawBoxes(c); });
+
+  fetch("data.json").then(r => r.json()).then(d => {
+    S.data = d; S.lvl = d.levels.find(l => d.cases.some(c => c.tags.includes("typical:" + l)));
+    $("nsamp").textContent = d.samples_per_image || "";
+    $("verdict").textContent = d.uncertainty_verdict ? "Evaluation: " + d.uncertainty_verdict : "";
+    const g = d.bal_acc_gen;
+    $("s-gen-note").textContent = "Classifier trained on real IHC; on generated images its confidence is not calibrated." +
+      (g != null ? " On this model's generated test images it finds the right level with balanced accuracy " + pct(g) + " (chance: 25%), so treat this score as unreliable." : "") +
+      " Labels in BCI are slide-level.";
+    const dl = $("card");
+    Object.entries(d.model_card).forEach(([k,v]) => { dl.insertAdjacentHTML("beforeend", "<dt>" + k + "</dt><dd>" + v + "</dd>"); });
+    if(d.bal_acc_base != null) dl.insertAdjacentHTML("beforeend", "<dt>baseline HER2 score balanced acc.</dt><dd>" + d.bal_acc_base.toFixed(2) + "</dd>");
+    controls(); render();
+  }).catch(() => { $("caseinfo").innerHTML = '<span class="err">Could not load data.json.</span>'; });
+})();
+</script>
+</body>
+</html>
