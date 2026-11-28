@@ -99,6 +99,8 @@ bash scripts/after_asp_local.sh
 streamlit run app/app.py
 ```
 
+**Running the demo for the jury (on this PC).** Double-click `run_demo.bat` at the repo root. It checks that `.venv`, `results/precomputed/asp256` and the classifier weights are present, starts the app on http://localhost:8501 and opens the browser after a few seconds. The first start takes about 50 s while the libraries load. If the demo is already running, it just opens it. Close the window to stop the demo. Set `DEMO_PORT` to use another port. The demo is not hosted online: it reads BCI images, precomputed outputs and weights that are kept out of git.
+
 ## How the evaluation is set up to avoid fooling ourselves
 
 - **Distribution metrics are the headline.** KID is the primary metric and FID secondary; PSNR/SSIM are reported only for comparison with the literature, because the target image doesn't line up with the input.

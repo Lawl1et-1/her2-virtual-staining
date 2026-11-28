@@ -32,7 +32,7 @@
 
 **Still open**
 1. **Merge `night-work` into `main`?** Not asked for; nothing was merged.
-2. **Deployment:** Rayan asked to deploy. No hosting exists yet, and the demo reads BCI images, precomputed outputs and weights that are kept out of git by rule. See the 2026-11-28 decision row.
+2. **Deployment: done locally.** Rayan chose to run the demo on this PC. `run_demo.bat` starts it on http://localhost:8501 (first start ~50 s) and opens the browser; tested on 2026-11-28. Nothing is hosted online.
 3. **Demo rehearsal:** say plainly on stage that the generated stain does not carry the HER2 level. The 3+ example is in `results/figures/examples_asp256.png`.
 
 **Goal:** H&E → HER2 IHC virtual staining on BCI, with an uncertainty map that shows where the generated image is unreliable, and a check that the map really flags errors. The jury mostly judges the **demo**.
@@ -196,6 +196,7 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 | when | decision | why |
 |---|---|---|
 | 2026-11-28 | Rayan: the demo stays on the current ASP model (run a is not used); the crop-level classifier run is not started and stays a documented option; Streamlit stays pinned at 1.67.0. | Rayan's call after the morning report. |
+| 2026-11-28 | Rayan: deploy by running the demo on this PC, not on a public host. Added `run_demo.bat`: headless Streamlit, so the first-run e-mail prompt can't block it, with the browser opened by the script; if port 8501 is already in use it opens the running demo instead of starting a second one. | Nothing gets published. It's the setup already checked end to end. |
 | 2026-11-28 | Deployment to a public host is not done without Rayan's explicit go on what may be published. | The demo needs BCI images (H&E and real IHC), precomputed outputs (`results/precomputed/`) and the classifier weights. All are kept out of git by the project rules, and a hosted demo would publish them. |
 | 2026-11-27 | Rayan reviewed the Phase 3b success criteria and kept all of them as written in `PHASE3B_PLAN.md` (noise margins for KID / block DAB error, classifier ≥ 0.45, all three DAB-vs-level parts). | Fixed before any run. |
 | 2026-11-27 | Phase 3b success bar for the classifier is set against the current model on val (≥ 0.45), not against chance (0.25). | The current ASP already scores 0.36 [0.30, 0.43] on val (0.29 on test): val shares slides with train, so "beats 0.25" would pass an unchanged model. |
