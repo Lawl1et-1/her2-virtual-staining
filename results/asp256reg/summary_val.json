@@ -1,0 +1,38 @@
+{
+  "n": 390,
+  "ckpt": "checkpoints/asp256reg_seed42/G_best_val.pt",
+  "epoch": 35,
+  "tile": 256,
+  "overlap": 0.5,
+  "model": {
+    "psnr": 15.9513,
+    "ssim": 0.351,
+    "dab_block_mae": 0.0175,
+    "dab_mean_corr": 0.026
+  },
+  "control_same_level_real_ihc": {
+    "psnr": 15.6948,
+    "ssim": 0.4031,
+    "dab_block_mae": 0.0225,
+    "dab_mean_corr": 0.2887
+  },
+  "well_corresponding_threshold_ncc_s32": 0.3783,
+  "n_well_corresponding": 132,
+  "model_well_corresponding": {
+    "psnr": 16.3624,
+    "ssim": 0.4021,
+    "dab_block_mae": 0.0154,
+    "dab_mean_corr": 0.0026
+  },
+  "per_level_dab_block_mae": {
+    "0": 0.0109,
+    "1+": 0.0126,
+    "2+": 0.0134,
+    "3+": 0.0292
+  },
+  "distribution": {
+    "fid": 81.41273,
+    "kid": 0.02207,
+    "kid_std": 0.00421
+  }
+}

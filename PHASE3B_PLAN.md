@@ -10,7 +10,20 @@
 > | KID | 0.088 ± 0.009 | 0.032 ± 0.005 | C3: ≤ 0.037 — **fails** |
 > | block DAB error | 0.0165 | 0.0166 | C4: ≤ 0.0171 — passes |
 >
-> **Likely cause.** For about 70% of pairs, the real crop shows different tissue, so its mean DAB is mostly noise relative to the input. The term then pushes whole-crop colour shifts that the discriminator spots easily, and these carry no level information. Details are in `PROJECT_STATE.md`. Test was not run. Candidate a has not been run yet.
+> **Likely cause.** For about 70% of pairs, the real crop shows different tissue, so its mean DAB is mostly noise relative to the input. The term then pushes whole-crop colour shifts that the discriminator spots easily, and these carry no level information. Details are in `PROJECT_STATE.md`. Test was not run.
+>
+> **Result for candidate a (run `asp256reg`, best epoch 35): no effect on the HER2 level, with better realism.** On the full val split:
+>
+> | | candidate a | current ASP | criterion |
+> |---|---|---|---|
+> | generated DAB for 0 / 1+ / 2+ / 3+ | 0.025 / 0.026 / 0.026 / 0.027 | 0.027 / 0.029 / 0.029 / 0.029 | C1 — **fails** (not strictly rising; gap 0.0018) |
+> | ρ(level, generated DAB) | 0.137 [0.033, 0.233] | 0.105 [0.00, 0.20] | C1: ≥ 0.25 — **fails** |
+> | classifier balanced accuracy | 0.365 [0.307, 0.419] | 0.362 [0.30, 0.43] | C2: ≥ 0.45 — **fails** |
+> | KID | **0.022 ± 0.004** | 0.032 ± 0.005 | C3: ≤ 0.037 — passes |
+> | block DAB error | 0.0175 | 0.0166 | C4: ≤ 0.0171 — **fails narrowly** |
+> | PSNR / SSIM | 15.95 / 0.351 | 17.45 / 0.506 | (not a criterion) |
+>
+> Aligning the 30% of pairs that can be aligned, and dropping the paired losses on the rest, makes the images more realistic. It does not make the amount of stain follow the HER2 level. Test was not run, and the combined a+b run is not run because neither passed.
 >
 > The plan below is unchanged from before the run.
 

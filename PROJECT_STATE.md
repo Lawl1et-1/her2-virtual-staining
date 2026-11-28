@@ -36,7 +36,7 @@
   5. Status *Error* or *Cancelled* → open the log and search for `Traceback`.
   6. After download: `Expand-Archive -Force $HOME\Downloads\asp_results.zip -DestinationPath .` then `bash scripts/after_asp.sh`.
 
-## Running now: Phase 3b run a `asp256reg` (registration), started 2026-11-27 16:43 with Rayan's go
+## Phase 3b run a `asp256reg` (registration): started 2026-11-27 16:43 with Rayan's go, finished 2026-11-28 00:45
 
 - Command: `.venv/Scripts/python -m her2vs.train_asp --config configs/asp_reg256.yaml >> logs/asp256reg_train.log 2>&1`. It runs as a detached Windows process; checkpoints are in `checkpoints/asp256reg_seed42/`.
 - **If the PC shuts down:** rerun the same command from the repo root. It resumes from `latest.pt`, which is saved every 250 iterations.
@@ -51,6 +51,15 @@
 | epoch 25 (21:45) | 0.044 | 0.0167 | 0.019 / 0.020 / 0.020 / 0.021 | 0.15 | 0.036 / stopped |
 | epoch 30 | 0.041 | 0.0165 | 0.020 / 0.021 / 0.021 / 0.022 | 0.20 | 0.035 / stopped |
 | epoch 35 | **0.018** | 0.0175 | 0.024 / 0.026 / 0.026 / 0.027 | 0.18 | 0.040 / stopped |
+| epoch 40 | 0.025 | 0.0167 | 0.020 / 0.022 / 0.022 / 0.022 | 0.18 | 0.030 / stopped |
+
+- **Formal val decision (390 images, the same protocol) for the best checkpoint (epoch 35): NO EFFECT on the HER2 level, plus a realism gain and a small loss elsewhere.**
+  - C1 fails: generated DAB per level is 0.025 / 0.026 / 0.026 / 0.027, not strictly increasing; ρ is 0.137 [0.033, 0.233] against 0.105 for the current model; the 3+ − 0 gap is 0.0018 (bar ≥ 0.011).
+  - C2 fails: classifier balanced accuracy is 0.365 [0.307, 0.419], against 0.362 for the current model.
+  - C3 passes: KID is **0.022 ± 0.004**, against 0.032 for the current model; FID is 81.4 against 89.3.
+  - C4 fails narrowly: block DAB error is 0.0175 (bar ≤ 0.0171); the current model has 0.0166.
+  - Also worse: PSNR 15.95 against 17.45, and SSIM 0.351 against 0.506. Fewer pairs get paired losses, so pixel fidelity drops.
+  - Test is not run, as the plan says. Files: `results/asp256reg/summary_val.json`, `per_image_val.csv` and `results/classifier/pred_asp256reg_val.csv`.
 
 - Epochs 10–20: no divergence. KID keeps improving, unlike run b, and is level with `asp256` at epoch 20. D loss stays low (about 0.005–0.01) but steady. For the first time, ρ(level, gen. DAB) has moved, from 0.04 to 0.21. The 3+ − 0 gap is still small (0.0015; C1 needs 0.011). The final decision uses the full val run after epoch 40.
 
@@ -164,6 +173,7 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 | 2026-11-26 | ASP trains locally on the **full-resolution** BCI copy with **256 crops**, not on the 512 light copy. | It matches the baseline's data, crop size and test inference exactly (1024 px, 256 tiles, 50% overlap), so ASP vs baseline is a like-for-like comparison. Per-iteration cost depends on the crop size, not the image size, so the light copy would not be faster to train. Trade-off: a 256 crop at full magnification sees a 4× smaller field than the authors' 512 crops, which the report must state. |
 | 2026-11-26 | Batch 1 (the authors' ASP setting), not batch 4. | Both fit in VRAM (1.4 vs 4.5 GB). Batch 4 saves only ~1 h and makes 4× fewer optimizer steps, a different regime from the published recipe. |
 | 2026-11-26 | Test inference: 256 tiles with 50% overlap, fixed before training. No val choice between full-image and tiled inference. | It is the same mode as the baseline. Full-image inference at 1024 suffers from the instance-norm train/test size gap measured on the baseline. |
+| 2026-11-28 01:20 | Phase 3b run a is reported as no effect on the HER2 level (C1 and C2 fail). Its better KID is reported as a side result, not as a success. The current ASP model stays the reported model and stays in the demo. | These are the criteria fixed before the runs. a+b was planned only if both passed, so it is not run. Switching the demo to `asp256reg` would trade pixel fidelity and DAB error for realism, without the level gain. That is Rayan's call. |
 | 2026-11-27 16:02 | Phase 3b run b (`asp256dab`) was stopped at epoch 15 instead of being run to 40 epochs. It is not restarted with a fix until Rayan says so. | Rule: stop on divergence. Val KID got worse at three checks in a row while the same recipe without the term improved, D was close to 0, and the samples took on a pink tint. C1 had not started to move (ρ 0.09). Even at its best epoch the run is far from C3 (0.085 vs ≤ 0.037), so the remaining 5.5 h of GPU would not change the verdict. Any fix, such as a smaller λ or the term only on registered pairs, changes the plan, and Rayan decides. |
 | 2026-11-26 12:50 | The ASP run `asp256d5` was stopped at epoch 20 after a GAN collapse (val KID 0.075 → 0.276, H&E-coloured outputs). Restarted from scratch with a 4-layer discriminator and a collapse guard. | Rayan's rule: stop on divergence, record the cause, fix it, then restart. The cause is a discriminator sized for 512 crops; see "Running now". A restart from scratch costs about 2 h more than resuming, but warm-starting G with a fresh D would mix two recipes. |
 | 2026-11-26 14:50 | The second ASP run continues even though its val DAB error rose at epoch 10 (0.020 → 0.027) while KID improved (0.090 → 0.050). | It is not a divergence: losses are finite and D is balanced. The ASP-weighted decay phase (epochs 30–40) targets exactly this mismatch. The selection criterion (val KID) was fixed before training and is not changed after seeing the results. The report will show DAB error and the classifier next to KID, so a realistic-but-wrong model cannot pass as good. |
