@@ -1,6 +1,6 @@
 # Project state
 
-*Last updated: 2026-11-28 ~02:30 (overnight session: Phase 3b closed, demo checked for the jury). Keep this file current; it is the hand-over between sessions.*
+*Last updated: 2026-11-28 morning (Rayan's decisions recorded; overnight session: Phase 3b closed, demo checked for the jury). Keep this file current; it is the hand-over between sessions.*
 
 ## Morning report for Rayan (2026-11-28)
 
@@ -25,11 +25,15 @@
 - **Tests:** 41 of 41 pass.
 - **Git:** everything is pushed to `night-work`. `main` is untouched. The demo still uses the current ASP model.
 
-**Left / options for you to decide**
-1. **Merge `night-work` into `main`?** Still waiting on you. Nothing was merged.
-2. **The one remaining idea to make the stain carry the HER2 level: a crop-level classifier as a frozen loss term.** It is not started; cost and risks are under "Next steps". My view: it is unlikely to pay off before the jury, and the demo is better served by explaining the negative result clearly.
-3. **Optional: use run a for the "realistic image" side of the demo?** Its KID is 0.022 against 0.032 on val, but SSIM is 0.35 against 0.51, it was not checked on test, and the level problem is unchanged. I recommend no.
-4. **Demo rehearsal:** say plainly on stage that the generated stain does not carry the HER2 level. The 3+ example is in `results/figures/examples_asp256.png`.
+**Rayan's decisions (2026-11-28 morning)**
+- The demo stays on the current ASP model. Run a (`asp256reg`) is not used in it.
+- The crop-level classifier run is not started. It stays a documented option (cost and risks under "Next steps").
+- Streamlit stays pinned at 1.67.0.
+
+**Still open**
+1. **Merge `night-work` into `main`?** Not asked for; nothing was merged.
+2. **Deployment:** Rayan asked to deploy. No hosting exists yet, and the demo reads BCI images, precomputed outputs and weights that are kept out of git by rule. See the 2026-11-28 decision row.
+3. **Demo rehearsal:** say plainly on stage that the generated stain does not carry the HER2 level. The 3+ example is in `results/figures/examples_asp256.png`.
 
 **Goal:** H&E → HER2 IHC virtual staining on BCI, with an uncertainty map that shows where the generated image is unreliable, and a check that the map really flags errors. The jury mostly judges the **demo**.
 
@@ -177,7 +181,7 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 
 1. **Rayan:** decide whether to merge `night-work` into `main`. Not done tonight, as instructed.
 2. **Demo rehearsal with ASP:** check the typical cases per HER2 level and the side-by-side baseline vs ASP. Say plainly that the generated stain does not carry the HER2 level, and that two fixes were tried and failed (Phase 3b; the note is in the demo's "How to read" panel and in the README).
-3. **Next option, not started (needs Rayan's go): a crop-level HER2 classifier used as a frozen loss term** (`her2_term: classifier` already exists in `src/her2vs/models/her2_term.py`).
+3. **Next option, not started (Rayan decided on 2026-11-28 not to run it for now; kept as a documented option): a crop-level HER2 classifier used as a frozen loss term** (`her2_term: classifier` already exists in `src/her2vs/models/her2_term.py`).
    - **Cost:** about 1 h to train a separate crop-level classifier on real IHC 256 px crops (it must be a different model from the evaluation classifier). Then about 8 h of GPU for a 40-epoch ASP run, plus 30 min for the val decision. Roughly one night.
    - **Why it may not work:**
      - Labels are per slide. Many 256 px crops of a 3+ slide show stroma or negative tumour, so the crop classifier learns noisy targets, and so would the generator.
@@ -191,6 +195,8 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 
 | when | decision | why |
 |---|---|---|
+| 2026-11-28 | Rayan: the demo stays on the current ASP model (run a is not used); the crop-level classifier run is not started and stays a documented option; Streamlit stays pinned at 1.67.0. | Rayan's call after the morning report. |
+| 2026-11-28 | Deployment to a public host is not done without Rayan's explicit go on what may be published. | The demo needs BCI images (H&E and real IHC), precomputed outputs (`results/precomputed/`) and the classifier weights. All are kept out of git by the project rules, and a hosted demo would publish them. |
 | 2026-11-27 | Rayan reviewed the Phase 3b success criteria and kept all of them as written in `PHASE3B_PLAN.md` (noise margins for KID / block DAB error, classifier ≥ 0.45, all three DAB-vs-level parts). | Fixed before any run. |
 | 2026-11-27 | Phase 3b success bar for the classifier is set against the current model on val (≥ 0.45), not against chance (0.25). | The current ASP already scores 0.36 [0.30, 0.43] on val (0.29 on test): val shares slides with train, so "beats 0.25" would pass an unchanged model. |
 | 2026-11-27 | Candidate a warps a pair only if it beats the registered mismatched control AND raises 8 px NCC by > 0.02. | Registration also lifts random pairs (control median NCC at 32 px: -0.01 -> 0.32), and some large shifts pass at tissue scale while cell-scale NCC drops. |
