@@ -56,6 +56,13 @@ with st.expander("How to read this demo", expanded=False):
         "real IHC correctly but not the generated one, the generated image lost the HER2 information.\n"
         "5. **Model card (sidebar):** whether, on the whole test set, the generated images keep the HER2 level and "
         "whether the uncertainty map actually points at errors. These numbers include negative results.")
+    st.markdown(
+        "**Tried and failed (Phase 3b):** two changes aimed at making the generated brown follow the HER2 level. "
+        "(a) Aligning each IHC image to its H&E and training the pixel losses only on pairs that line up made images "
+        "more realistic (KID 0.032 to 0.022 on val) but less faithful pixel by pixel. (b) Asking each generated crop "
+        "for the same average brown as its real crop made images less realistic and was stopped early. In both, the "
+        "HER2 level still could not be read from the generated image (classifier 0.37 and 0.29 balanced accuracy on "
+        "val; the bar was 0.45). This demo therefore keeps the original ASP model. Details: PHASE3B_PLAN.md.")
 
 
 @st.cache_data

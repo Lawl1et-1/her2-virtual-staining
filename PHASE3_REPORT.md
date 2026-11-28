@@ -132,11 +132,33 @@ Figures: `results/figures/uncertainty_asp256.png`, `results/asp256/uncertainty_t
 
   A pixel-level loss can't teach "this tumour cell is 3+" when the target cell is not at the same place.
 - **The 256 px crop is about a quarter of the 1024 px field.** That keeps more global context than the 512 light copy, but the model never sees a whole field.
-- **Possible next steps** (each needs a new training run, so none is claimed here):
+- **Possible next steps** (each needs a new training run, so none is claimed here; the DAB target and the registration step were tried in Phase 3b, see below, and neither worked):
   - a slide-level or image-level HER2 loss, for example a frozen classifier on the generated image, or a DAB-intensity target per level;
   - training on larger fields;
   - a registration step before the pixel losses;
   - a deep ensemble (3 models) to test whether between-model disagreement flags whole-image errors better than MC Dropout.
+
+## Phase 3b: two attempts to make the stain carry the HER2 level (done; neither worked)
+
+Two of the next steps above were then tried, each in its own 40-epoch run against success criteria fixed on val beforehand (`PHASE3B_PLAN.md`):
+- **a:** a registration step before the pixel losses;
+- **b:** a per-crop DAB-intensity target.
+
+Test was not used, because neither passed on val.
+
+| criterion (val, 390 images) | threshold | current ASP | b: DAB term | a: registration |
+|---|---|---|---|---|
+| C1 generated DAB rises with level: strictly increasing, ρ ≥ 0.25, gap 3+ − 0 ≥ 0.011 | all three | ρ 0.105, gap 0.0021 | **FAIL** (ρ 0.040, gap 0.0002, not increasing) | **FAIL** (ρ 0.137, gap 0.0018, not increasing) |
+| C2 classifier balanced accuracy | ≥ 0.45 | 0.362 | **FAIL** (0.292) | **FAIL** (0.365) |
+| C3 KID | ≤ 0.037 | 0.032 | **FAIL** (0.088) | **PASS** (0.022) |
+| C4 block DAB error | ≤ 0.0171 | 0.0166 | **PASS** (0.0165) | **FAIL** (0.0175) |
+| outcome | | | no effect | no effect |
+
+- **b** was stopped at epoch 15: realism got worse at every check, and the samples drifted toward H&E colours.
+- **a** trained cleanly. It gives the best realism of any model (KID 0.022), at the cost of pixel fidelity (SSIM 0.35 against 0.51) and a slightly higher DAB error.
+- In both runs, the generated stain stays almost flat across HER2 levels.
+
+The current ASP model remains the reported and demo model. Details and likely causes are in `PHASE3B_PLAN.md`.
 
 ## Files
 

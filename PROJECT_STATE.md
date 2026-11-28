@@ -1,6 +1,35 @@
 # Project state
 
-*Last updated: 2026-11-27 morning (ASP trained and evaluated; `PHASE3_REPORT.md` written). Keep this file current; it is the hand-over between sessions.*
+*Last updated: 2026-11-28 ~02:30 (overnight session: Phase 3b closed, demo checked for the jury). Keep this file current; it is the hand-over between sessions.*
+
+## Morning report for Rayan (2026-11-28)
+
+**Verdict on Phase 3b: neither change worked.** Each was judged on val (390 images) against the criteria you confirmed before the runs. Test was not used.
+
+| | C1 brown rises with level | C2 classifier ≥ 0.45 | C3 KID ≤ 0.037 | C4 block DAB err ≤ 0.0171 | outcome |
+|---|---|---|---|---|---|
+| a: registration (`asp256reg`, epoch 35) | FAIL (ρ 0.137, gap 0.0018, not increasing) | FAIL (0.365) | PASS (0.022) | FAIL (0.0175) | no effect |
+| b: DAB term (`asp256dab`, epoch 5, stopped at 15) | FAIL (ρ 0.040, gap 0.0002) | FAIL (0.292) | FAIL (0.088) | PASS (0.0165) | no effect |
+
+**Done tonight**
+- **Reports:** both verdicts are written criterion by criterion in `PHASE3B_PLAN.md` (top section) and `PHASE3_REPORT.md` (new "Phase 3b" section).
+- **Demo checked end to end with the current ASP model,** in the browser and headless:
+  - banner, before/after slider, uncertainty overlay with opacity and boxes;
+  - HER2 score with its reliability note (29% balanced accuracy, chance 25%);
+  - model card, and all 5 models in the selector, without errors;
+  - the "Compute the uncertainty map" button, on a model without precomputed maps: 22 s, 26 boxes.
+- **Fixed:**
+  - Streamlit is now pinned to the tested 1.67.0 in `requirements.txt`. The slider uses `components.v1.html`, which Streamlit has marked for removal; an unpinned fresh install could break it on demo day.
+  - The button now has a regression test.
+- **Phase 3b note:** added to the README (a table) and to the demo's "How to read this demo" panel.
+- **Tests:** 41 of 41 pass.
+- **Git:** everything is pushed to `night-work`. `main` is untouched. The demo still uses the current ASP model.
+
+**Left / options for you to decide**
+1. **Merge `night-work` into `main`?** Still waiting on you. Nothing was merged.
+2. **The one remaining idea to make the stain carry the HER2 level: a crop-level classifier as a frozen loss term.** It is not started; cost and risks are under "Next steps". My view: it is unlikely to pay off before the jury, and the demo is better served by explaining the negative result clearly.
+3. **Optional: use run a for the "realistic image" side of the demo?** Its KID is 0.022 against 0.032 on val, but SSIM is 0.35 against 0.51, it was not checked on test, and the level problem is unchanged. I recommend no.
+4. **Demo rehearsal:** say plainly on stage that the generated stain does not carry the HER2 level. The 3+ example is in `results/figures/examples_asp256.png`.
 
 **Goal:** H&E → HER2 IHC virtual staining on BCI, with an uncertainty map that shows where the generated image is unreliable, and a check that the map really flags errors. The jury mostly judges the **demo**.
 
@@ -146,10 +175,16 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 
 ## Next steps
 
-1. **Phase 3b (asked by Rayan 2026-11-27):** plan in **`PHASE3B_PLAN.md`**. Registration check done (`results/registration/`), both candidates implemented behind flags and smoke-tested, success criteria fixed. **No training run started: waiting for Rayan's go** (proposed: run b, DAB term, first; ~8.2 h each).
-2. **Rayan:** read `PHASE3_REPORT.md`, then decide whether to merge `night-work` into `main`.
-2. **Demo rehearsal with ASP:** check the typical cases per HER2 level and the side-by-side baseline vs ASP. On stage, say plainly that the generated stain does not carry the HER2 level (3+ example in `results/figures/examples_asp256.png`).
-3. Optional, each a new training run (not started, needs Rayan's go): an image-level HER2 loss (frozen classifier or per-level DAB target) to make the stain carry the level; training on larger fields; the 3-model ensemble to test whether between-model disagreement flags whole-image errors.
+1. **Rayan:** decide whether to merge `night-work` into `main`. Not done tonight, as instructed.
+2. **Demo rehearsal with ASP:** check the typical cases per HER2 level and the side-by-side baseline vs ASP. Say plainly that the generated stain does not carry the HER2 level, and that two fixes were tried and failed (Phase 3b; the note is in the demo's "How to read" panel and in the README).
+3. **Next option, not started (needs Rayan's go): a crop-level HER2 classifier used as a frozen loss term** (`her2_term: classifier` already exists in `src/her2vs/models/her2_term.py`).
+   - **Cost:** about 1 h to train a separate crop-level classifier on real IHC 256 px crops (it must be a different model from the evaluation classifier). Then about 8 h of GPU for a 40-epoch ASP run, plus 30 min for the val decision. Roughly one night.
+   - **Why it may not work:**
+     - Labels are per slide. Many 256 px crops of a 3+ slide show stroma or negative tumour, so the crop classifier learns noisy targets, and so would the generator.
+     - A classifier gradient is easy to satisfy with texture or colour artefacts that fool it but don't look like membrane staining (adversarial-style shortcuts). That can raise the C2 score without real staining, which is why C2 would have to be read with a *different* classifier.
+     - Run b showed that a global push on colour makes the discriminator win and realism degrade. A classifier term could do the same.
+     - Phase 3b points to a deeper cause: misalignment at cell level and slide-level labels. A loss term on a crop does not fix either.
+   - Other options, also not started: training on larger fields; the 3-model ensemble for whole-image uncertainty.
 4. Optional: the Kaggle light-copy run (`asp_light`), if it finished, can still be compared with `scripts/after_asp.sh`.
 
 ## Decisions log
@@ -173,6 +208,11 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 | 2026-11-26 | ASP trains locally on the **full-resolution** BCI copy with **256 crops**, not on the 512 light copy. | It matches the baseline's data, crop size and test inference exactly (1024 px, 256 tiles, 50% overlap), so ASP vs baseline is a like-for-like comparison. Per-iteration cost depends on the crop size, not the image size, so the light copy would not be faster to train. Trade-off: a 256 crop at full magnification sees a 4× smaller field than the authors' 512 crops, which the report must state. |
 | 2026-11-26 | Batch 1 (the authors' ASP setting), not batch 4. | Both fit in VRAM (1.4 vs 4.5 GB). Batch 4 saves only ~1 h and makes 4× fewer optimizer steps, a different regime from the published recipe. |
 | 2026-11-26 | Test inference: 256 tiles with 50% overlap, fixed before training. No val choice between full-image and tiled inference. | It is the same mode as the baseline. Full-image inference at 1024 suffers from the instance-norm train/test size gap measured on the baseline. |
+| 2026-11-28 ~02:00 | Pinned `streamlit==1.67.0` in `requirements.txt`. | The demo slider uses `st.components.v1.html`, which Streamlit warns "will be removed after 2026-06-01". 1.67.0 is the version the demo was checked with tonight, and an unpinned reinstall could break the slider in front of the jury. |
+| 2026-11-28 ~02:00 | Added a headless test for the "Compute the uncertainty map" button. | It is the only demo path that runs the generator on demand, and no test covered it. Checked tonight: 22 s, 26 boxes, no exception. |
+| 2026-11-28 ~02:00 | The Phase 3b note in the demo sits inside the "How to read this demo" panel, not as a new banner. | The jury sees one banner (research prototype). A second warning block would dilute it, and the panel is where readers look for what the model can and cannot do. |
+| 2026-11-28 ~02:00 | The crop-level classifier run was not started. It is recorded as the next option with its cost and risks. | Rayan's instruction. The same reasons that made a and b fail (slide-level labels, cell-level misalignment) apply to it as well. |
+| 2026-11-28 ~01:40 | Rayan's brief said the "run b verdict" was due around 01:15. The verdict due then was run a's (`asp256reg`); run b's was already in. Both are written up criterion by criterion. | Rayan said not to wait for answers, and covering both satisfies the instruction under either reading. |
 | 2026-11-28 01:20 | Phase 3b run a is reported as no effect on the HER2 level (C1 and C2 fail). Its better KID is reported as a side result, not as a success. The current ASP model stays the reported model and stays in the demo. | These are the criteria fixed before the runs. a+b was planned only if both passed, so it is not run. Switching the demo to `asp256reg` would trade pixel fidelity and DAB error for realism, without the level gain. That is Rayan's call. |
 | 2026-11-27 16:02 | Phase 3b run b (`asp256dab`) was stopped at epoch 15 instead of being run to 40 epochs. It is not restarted with a fix until Rayan says so. | Rule: stop on divergence. Val KID got worse at three checks in a row while the same recipe without the term improved, D was close to 0, and the samples took on a pink tint. C1 had not started to move (ρ 0.09). Even at its best epoch the run is far from C3 (0.085 vs ≤ 0.037), so the remaining 5.5 h of GPU would not change the verdict. Any fix, such as a smaller λ or the term only on registered pairs, changes the plan, and Rayan decides. |
 | 2026-11-26 12:50 | The ASP run `asp256d5` was stopped at epoch 20 after a GAN collapse (val KID 0.075 → 0.276, H&E-coloured outputs). Restarted from scratch with a 4-layer discriminator and a collapse guard. | Rayan's rule: stop on divergence, record the cause, fix it, then restart. The cause is a discriminator sized for 512 crops; see "Running now". A restart from scratch costs about 2 h more than resuming, but warm-starting G with a fresh D would mix two recipes. |

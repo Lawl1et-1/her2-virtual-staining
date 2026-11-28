@@ -1,31 +1,33 @@
 # Phase 3b plan: making the generated stain carry the HER2 level
 
-> **Result for candidate b (run `asp256dab`): no effect, and realism got worse.** Stopped at epoch 15 of 40 as a slow divergence: val KID went 0.085 → 0.090 → 0.109, D loss was close to 0, and samples turned pink. Its best checkpoint (epoch 5) on the full val split:
->
-> | | candidate b | current ASP | criterion |
-> |---|---|---|---|
-> | generated DAB for 0 / 1+ / 2+ / 3+ | 0.023 / 0.023 / 0.023 / 0.023 | 0.027 / 0.029 / 0.029 / 0.029 | C1: rising, ρ ≥ 0.25, gap ≥ 0.011 — **fails** |
-> | ρ(level, generated DAB) | 0.04 [−0.06, 0.13] | 0.105 [0.00, 0.20] | |
-> | classifier balanced accuracy | 0.29 [0.23, 0.34] | 0.36 [0.30, 0.43] | C2: ≥ 0.45 — **fails** |
-> | KID | 0.088 ± 0.009 | 0.032 ± 0.005 | C3: ≤ 0.037 — **fails** |
-> | block DAB error | 0.0165 | 0.0166 | C4: ≤ 0.0171 — passes |
->
-> **Likely cause.** For about 70% of pairs, the real crop shows different tissue, so its mean DAB is mostly noise relative to the input. The term then pushes whole-crop colour shifts that the discriminator spots easily, and these carry no level information. Details are in `PROJECT_STATE.md`. Test was not run.
->
-> **Result for candidate a (run `asp256reg`, best epoch 35): no effect on the HER2 level, with better realism.** On the full val split:
->
-> | | candidate a | current ASP | criterion |
-> |---|---|---|---|
-> | generated DAB for 0 / 1+ / 2+ / 3+ | 0.025 / 0.026 / 0.026 / 0.027 | 0.027 / 0.029 / 0.029 / 0.029 | C1 — **fails** (not strictly rising; gap 0.0018) |
-> | ρ(level, generated DAB) | 0.137 [0.033, 0.233] | 0.105 [0.00, 0.20] | C1: ≥ 0.25 — **fails** |
-> | classifier balanced accuracy | 0.365 [0.307, 0.419] | 0.362 [0.30, 0.43] | C2: ≥ 0.45 — **fails** |
-> | KID | **0.022 ± 0.004** | 0.032 ± 0.005 | C3: ≤ 0.037 — passes |
-> | block DAB error | 0.0175 | 0.0166 | C4: ≤ 0.0171 — **fails narrowly** |
-> | PSNR / SSIM | 15.95 / 0.351 | 17.45 / 0.506 | (not a criterion) |
->
-> Aligning the 30% of pairs that can be aligned, and dropping the paired losses on the rest, makes the images more realistic. It does not make the amount of stain follow the HER2 level. Test was not run, and the combined a+b run is not run because neither passed.
->
-> The plan below is unchanged from before the run.
+## Results (both runs done; the plan below is unchanged from before the runs)
+
+**Verdict: neither change makes the generated stain carry the HER2 level.** Both fail C1 and C2, so by the rules fixed in section 3 both are **no effect**. Test was not used. The combined a+b run was not started, because it was planned only if both passed. The current ASP model stays the reported model and stays in the demo.
+
+All numbers are on the full val split (390 images, 256 px tiles, 50% overlap), with 95% bootstrap CIs over images. Each run is scored at its best checkpoint by val KID, the selection rule fixed before training.
+
+| criterion | threshold | current ASP (reference) | **b: DAB term** (`asp256dab`, epoch 5) | **a: registration** (`asp256reg`, epoch 35) |
+|---|---|---|---|---|
+| C1 (i) mean DAB strictly increasing 0 < 1+ < 2+ < 3+ | yes | no: 0.0273 / 0.0291 / 0.0291 / 0.0294 | **FAIL**: 0.0230 / 0.0229 / 0.0227 / 0.0232 | **FAIL**: 0.0253 / 0.0263 / 0.0260 / 0.0271 |
+| C1 (ii) Spearman ρ(level, image mean DAB) | ≥ 0.25 and CI lower bound > 0.105 | 0.105 [0.001, 0.199] | **FAIL**: 0.040 [−0.059, 0.132] | **FAIL**: 0.137 [0.033, 0.233] |
+| C1 (iii) gap 3+ − 0 | ≥ 0.011 | 0.0021 | **FAIL**: 0.0002 | **FAIL**: 0.0018 |
+| **C1 overall** | all three | – | **FAIL** | **FAIL** |
+| **C2** classifier balanced accuracy | ≥ 0.45 | 0.362 [0.301, 0.433] | **FAIL**: 0.292 [0.232, 0.339] | **FAIL**: 0.365 [0.307, 0.419] |
+| **C3** val KID | ≤ 0.037 | 0.032 ± 0.005 | **FAIL**: 0.088 ± 0.009 | **PASS**: 0.022 ± 0.004 |
+| **C4** val block DAB error | ≤ 0.0171 | 0.0166 | **PASS**: 0.0165 | **FAIL**: 0.0175 |
+| outcome | – | – | **no effect** (C1, C2, C3 fail) | **no effect** (C1, C2, C4 fail) |
+| not criteria: FID / PSNR / SSIM | – | 89.3 / 17.45 / 0.506 | 131.7 / 16.68 / 0.396 | 81.4 / 15.95 / 0.351 |
+
+**Run b (DAB term).** It was stopped at epoch 15 of 40, under the rule to stop on divergence:
+- val KID got worse at every check (0.085 → 0.090 → 0.109), while the same recipe without the term improved;
+- the discriminator loss fell close to 0;
+- the samples took on an H&E-pink tint.
+
+Even at its best epoch, the classifier calls 62% of its images level 0. Likely cause: for about 70% of pairs, the real crop shows different tissue from the input. Its mean DAB is then mostly noise, so the term pushes whole-crop colour shifts. The discriminator spots these easily, and they carry no level information.
+
+**Run a (registration).** It trained cleanly for all 40 epochs. Its realism is the best of any model so far: KID 0.022 against 0.032 on val. But the stain still does not follow the level, block DAB error is slightly worse, and SSIM drops from 0.51 to 0.35. Aligning the 30% of pairs that can be aligned, and dropping the paired losses on the rest, buys realism and loses pixel fidelity. It does not teach the model how much stain each level needs.
+
+**What this rules out.** Misaligned targets are not the main reason the level is lost: fixing them (a) helped realism, not the level. A crop-level DAB target (b) is too noisy to steer it. The next option, with its cost and risks, is in `PROJECT_STATE.md`.
 
 **Problem (`PHASE3_REPORT.md`).** ASP's mean DAB is flat across HER2 levels (0.027 → 0.030 for 0 → 3+), while real IHC goes from 0.015 to 0.050. Two causes are likely:
 - the pixel losses compare against an IHC section that does not line up with the input;

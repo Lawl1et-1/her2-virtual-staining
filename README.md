@@ -14,6 +14,7 @@ The project trains a model that turns an H&E image of breast cancer tissue into 
 | Uncertainty: MC Dropout x test-time flips, optional 3-model ensemble | `src/her2vs/uncertainty.py` | run on all 977 test images (8 MC passes x 2 flips); ensemble not run |
 | Does uncertainty flag errors? (Phase 3) | `src/her2vs/eval/uncertainty_analysis.py` | baseline: does NOT predict error. ASP: weakly predicts block error, mostly by tracking predicted brown; does not flag misread images |
 | HER2 score from the generated image (Phase 4) | `src/her2vs/classifier.py`, `configs/classifier.yaml` | trained on real IHC (95% on real IHC); generated images from both models score at chance |
+| Two attempts to make the stain carry the HER2 level (Phase 3b) | `PHASE3B_PLAN.md`, `src/her2vs/data/registration.py`, `src/her2vs/models/her2_term.py`, `configs/asp_reg256.yaml`, `configs/asp_her2dab256.yaml` | both trained and judged on val against criteria fixed beforehand: **neither worked** (see below) |
 | Demo (Phase 5) | `app/app.py` | runs on precomputed results; ASP is the default model |
 
 ## Results so far (test split, 977 pairs)
@@ -30,6 +31,21 @@ The project trains a model that turns an H&E image of breast cancer tissue into 
 - **Doesn't work yet:** the amount of brown is the same for HER2 0 and 3+ tissue, so the HER2 level cannot be read from the generated image, and the uncertainty map does not warn about it.
 
 Details: `PHASE2_REPORT.md`, `PHASE3_REPORT.md`.
+
+### Phase 3b: two attempts to fix the HER2 level (neither worked)
+
+Two changes to ASP were each trained for a full run and judged on the val split (390 images). The success criteria were written down before either run:
+- **C1:** generated brown rises with the HER2 level;
+- **C2:** a classifier reads the level from the generated image (balanced accuracy ≥ 0.45);
+- **C3 and C4:** realism (KID) and block stain error no worse than the current model.
+
+| | C1 level in the stain | C2 classifier | C3 KID | C4 block DAB error | outcome |
+|---|---|---|---|---|---|
+| current ASP (reference) | ρ 0.105, gap 0.002 | 0.36 | 0.032 | 0.0166 | – |
+| **a: register the pairs, paired losses only on aligned pairs** | fail (ρ 0.14, gap 0.002) | fail (0.37) | **pass (0.022)** | fail (0.0175) | no effect |
+| **b: per-crop DAB-intensity target** (stopped at epoch 15, realism degrading) | fail (ρ 0.04, gap 0.000) | fail (0.29) | fail (0.088) | pass (0.0165) | no effect |
+
+Registration (a) makes the images more realistic, but not more faithful: SSIM drops from 0.51 to 0.35. Neither change makes the amount of brown follow the HER2 level. The test split was not used, because neither change passed on val. The demo keeps the current ASP model. Details: `PHASE3B_PLAN.md`.
 
 ## Data
 

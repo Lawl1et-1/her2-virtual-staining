@@ -34,3 +34,19 @@ def test_demo_case_pickers_and_sliders():
         assert not at.exception, choice
     at.sidebar.slider[0].set_value(0.9).run()
     assert not at.exception
+
+
+def test_demo_compute_uncertainty_button_for_model_without_maps():
+    """The on-demand uncertainty button (models without precomputed maps) computes a map and draws boxes."""
+    at = _app()
+    box = at.sidebar.selectbox[0]
+    raw = [m for m in ("asp256_final", "asp256d5") if (PRE / m / "test").exists() and not (PRE / m / "test_uncertainty").exists()]
+    if not raw:
+        pytest.skip("every demo model has precomputed maps here")
+    box.set_value(raw[0]).run()
+    btns = [b for b in at.sidebar.button if "uncertainty map" in b.label]
+    if not btns:
+        pytest.skip("no generator weights for this model on this machine")
+    btns[0].click().run()
+    assert not at.exception
+    assert any("region(s) boxed" in str(m.value) for m in at.markdown)

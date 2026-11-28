@@ -13,4 +13,4 @@ tqdm
 gdown
 pytest
 torchmetrics[image]
-streamlit
+streamlit==1.67.0  # pinned: the demo slider uses components.v1.html, deprecated upstream; this is the tested version
