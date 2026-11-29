@@ -1,6 +1,6 @@
 """Static, read-only version of the demo for GitHub Pages (no Python on the server).
 
-    python scripts/make_static_site.py [OUT_DIR]     # default: ../her2-demo-site
+    python scripts/make_static_site.py [OUT_DIR]     # default: docs/ (served by GitHub Pages)
 
 Exports a fixed set of test cases from the precomputed results: for each HER2 level,
 the typical, best and worst case of the main model, chosen by the same rule as the
@@ -63,7 +63,7 @@ def read_json(rel: str):
 
 
 def main() -> None:
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / "her2-demo-site"
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs"
     if (out / "img").exists():
         shutil.rmtree(out / "img")  # file names changed once; never leave stale images behind
     (out / "img").mkdir(parents=True)
