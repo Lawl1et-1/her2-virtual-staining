@@ -69,6 +69,8 @@ summary{cursor:pointer;font-weight:600}
 footer{color:var(--muted);font-size:13px;margin-top:28px}
 a{color:var(--accent)}
 .err{color:var(--warn-ink)}
+.loading .frame img{opacity:.35;transition:opacity .15s}
+#status{font-size:13px;color:var(--muted);min-height:1.5em;margin:-8px 0 12px}
 </style>
 </head>
 <body>
@@ -83,6 +85,7 @@ a{color:var(--accent)}
     <div><span class="label">Case</span><span class="seg" id="kind"></span></div>
   </div>
   <p class="cap" id="caseinfo" style="margin:-6px 0 16px"></p>
+  <p id="status" aria-live="polite"></p>
 
   <div class="grid-top">
     <section class="panel">
@@ -169,7 +172,7 @@ a{color:var(--accent)}
     items.forEach(v => {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = v; b.setAttribute("aria-pressed", v === cur);
-      b.onclick = () => on(v); el.appendChild(b);
+      b.onclick = () => { if(v !== cur) on(v); }; el.appendChild(b);
     });
   }
 
@@ -203,11 +206,21 @@ a{color:var(--accent)}
   }
 
   function render(){
-    const c = current(); if(!c) return;
-    const im = k => "img/" + c.name + "_" + k + ".jpg";
+    const c = current();
+    if(!c){ $("status").innerHTML = '<span class="err">No ' + S.kind + ' case for level ' + S.lvl + '.</span>'; return; }
+    const f = encodeURIComponent(c.file || c.name);
+    const im = k => "img/" + f + "_" + k + ".jpg";
+    // show that a new case is loading, and say so if an image fails, instead of leaving the old one up
+    const ids = ["cmp-gen","cmp-he","ov-gen","ov-heat","bx-gen","sb-gen","real","sb-real","sb-base"];
+    let left = ids.length, failed = [];
+    document.body.classList.add("loading"); $("status").textContent = "Loading " + c.name + "...";
+    const done = () => { if(--left > 0) return; document.body.classList.remove("loading");
+      $("status").innerHTML = failed.length ? '<span class="err">Could not load: ' + failed.join(", ") + '</span>' : ""; };
+    ids.forEach(id => { const el = $(id);
+      el.onload = done; el.onerror = () => { failed.push(el.alt); done(); }; });
     $("cmp-gen").src = im("gen"); $("cmp-he").src = im("he");
     ["ov-gen","bx-gen","sb-gen"].forEach(id => $(id).src = im("gen"));
-    $("ov-heat").src = "img/" + c.name + "_heat.png";
+    $("ov-heat").src = "img/" + f + "_heat.png";
     $("real").src = im("real"); $("sb-real").src = im("real"); $("sb-base").src = im("base");
     $("caseinfo").textContent = "Test image " + c.name + ": slide label HER2 " + c.level + " (" + S.kind + " case; block DAB error " + c.dab_block_mae.toFixed(4) + ").";
     $("s-gen").innerHTML = scoreHTML(c.p_gen, "");
@@ -240,7 +253,7 @@ a{color:var(--accent)}
   $("alpha").addEventListener("input", e => { $("ov-heat").style.opacity = e.target.value/100; $("alpha-v").textContent = e.target.value + "%"; });
   $("q").addEventListener("input", () => { const c = current(); if(c) drawBoxes(c); });
 
-  fetch("data.json").then(r => r.json()).then(d => {
+  fetch("data.json", {cache: "no-cache"}).then(r => r.json()).then(d => {
     S.data = d; S.lvl = d.levels.find(l => d.cases.some(c => c.tags.includes("typical:" + l)));
     $("nsamp").textContent = d.samples_per_image || "";
     $("verdict").textContent = d.uncertainty_verdict ? "Evaluation: " + d.uncertainty_verdict : "";

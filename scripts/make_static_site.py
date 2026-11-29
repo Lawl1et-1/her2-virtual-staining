@@ -64,7 +64,9 @@ def read_json(rel: str):
 
 def main() -> None:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / "her2-demo-site"
-    (out / "img").mkdir(parents=True, exist_ok=True)
+    if (out / "img").exists():
+        shutil.rmtree(out / "img")  # file names changed once; never leave stale images behind
+    (out / "img").mkdir(parents=True)
 
     d = load_config("configs/data.yaml")
     idx = pd.read_csv(resolve(d["paths"]["index_csv"]), dtype={"her2": str}).set_index("name")
@@ -86,6 +88,7 @@ def main() -> None:
     cases = []
     for name, tags in sorted(chosen.items()):
         stem = name.rsplit(".", 1)[0]
+        key = stem.replace("+", "p")  # no "+" in published file names: some servers decode it as a space
         row = idx.loc[name]
         he = load_rgb(raw / row.he_path)
         real = load_rgb(raw / row.ihc_path)
@@ -96,11 +99,11 @@ def main() -> None:
         n = maps["unc_dab_block"].shape[0]
         b = he.shape[0] // n
         tb = tissue[: n * b, : n * b].astype(np.float32).reshape(n, b, n, b).mean((1, 3))
-        for key, img in (("he", he), ("gen", gen), ("real", real), ("base", base)):
-            save_jpg(img, out / "img" / f"{stem}_{key}.jpg")
-        heat_png(maps["unc_dab_256"].astype(np.float32), tissue, out / "img" / f"{stem}_heat.png")
+        for kind, img in (("he", he), ("gen", gen), ("real", real), ("base", base)):
+            save_jpg(img, out / "img" / f"{key}_{kind}.jpg")
+        heat_png(maps["unc_dab_256"].astype(np.float32), tissue, out / "img" / f"{key}_heat.png")
         cases.append({
-            "name": stem, "level": str(row.her2), "tags": sorted(tags),
+            "name": stem, "file": key, "level": str(row.her2), "tags": sorted(tags),
             "dab_block_mae": round(float(per.set_index("name").loc[name, "dab_block_mae"]), 4),
             "unc_block": np.round(maps["unc_dab_block"], 6).tolist(),
             "tissue_block": np.round(tb, 3).tolist(),
