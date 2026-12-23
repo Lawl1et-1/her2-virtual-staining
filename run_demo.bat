@@ -28,8 +28,9 @@ if not errorlevel 1 (
     exit /b 0
 )
 
-echo [demo] Starting at http://localhost:%DEMO_PORT% (the browser opens in a few seconds) ...
+echo [demo] Starting at http://localhost:%DEMO_PORT% (the browser opens when the app is ready; a first start can take about a minute) ...
 rem headless: a non-headless first run waits for an e-mail prompt on stdin and never serves
-if not "%DEMO_NO_BROWSER%"=="1" start "" /b cmd /c "timeout /t 8 >nul & start http://localhost:%DEMO_PORT%"
+rem open the browser only once the server answers: a first start is much slower than a warm one
+if not "%DEMO_NO_BROWSER%"=="1" start "" /b powershell -NoProfile -Command "for($i=0;$i -lt 180;$i++){try{if((Invoke-WebRequest 'http://localhost:%DEMO_PORT%/_stcore/health' -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200){Start-Process 'http://localhost:%DEMO_PORT%';break}}catch{};Start-Sleep 1}"
 ".venv\Scripts\python.exe" -m streamlit run app\app.py --server.port %DEMO_PORT% --server.headless true --browser.gatherUsageStats false
 pause

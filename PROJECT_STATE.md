@@ -1,41 +1,37 @@
 # Project state
 
-*Last updated: 2026-11-28 morning (Rayan's decisions recorded; overnight session: Phase 3b closed, demo checked for the jury). Keep this file current; it is the hand-over between sessions.*
+*Last updated: 2026-12-23 (final check). Keep this file current; it is the hand-over between sessions.*
 
-## Morning report for Rayan (2026-11-28)
+## Final status (2026-12-23)
 
-**Verdict on Phase 3b: neither change worked.** Each was judged on val (390 images) against the criteria you confirmed before the runs. Test was not used.
+**All planned phases (0 to 6) and Phase 3b are done.** The only open step is merging `night-work` into `main`, which needs Rayan's go.
+
+**What the project shows**
+- **Works:** ASP generates realistic HER2 IHC from H&E (test KID 0.031, against 0.146 for the baseline).
+- **Partly works:** the uncertainty map predicts error better than random, but not better than simply marking brown areas.
+- **Doesn't work:** the generated stain does not carry the HER2 level (classifier balanced accuracy 0.29 on generated images, 0.95 on real IHC, chance 0.25). Two fixes were tried in Phase 3b, and both failed criteria fixed beforehand:
 
 | | C1 brown rises with level | C2 classifier ≥ 0.45 | C3 KID ≤ 0.037 | C4 block DAB err ≤ 0.0171 | outcome |
 |---|---|---|---|---|---|
 | a: registration (`asp256reg`, epoch 35) | FAIL (ρ 0.137, gap 0.0018, not increasing) | FAIL (0.365) | PASS (0.022) | FAIL (0.0175) | no effect |
 | b: DAB term (`asp256dab`, epoch 5, stopped at 15) | FAIL (ρ 0.040, gap 0.0002) | FAIL (0.292) | FAIL (0.088) | PASS (0.0165) | no effect |
 
-**Done tonight**
-- **Reports:** both verdicts are written criterion by criterion in `PHASE3B_PLAN.md` (top section) and `PHASE3_REPORT.md` (new "Phase 3b" section).
-- **Demo checked end to end with the current ASP model,** in the browser and headless:
-  - banner, before/after slider, uncertainty overlay with opacity and boxes;
-  - HER2 score with its reliability note (29% balanced accuracy, chance 25%);
-  - model card, and all 5 models in the selector, without errors;
-  - the "Compute the uncertainty map" button, on a model without precomputed maps: 22 s, 26 boxes.
-- **Fixed:**
-  - Streamlit is now pinned to the tested 1.67.0 in `requirements.txt`. The slider uses `components.v1.html`, which Streamlit has marked for removal; an unpinned fresh install could break it on demo day.
-  - The button now has a regression test.
-- **Phase 3b note:** added to the README (a table) and to the demo's "How to read this demo" panel.
+**Final check (2026-12-23)**
 - **Tests:** 41 of 41 pass.
-- **Git:** everything is pushed to `night-work`. `main` is untouched. The demo still uses the current ASP model.
+- **Full demo on this PC:** `run_demo.bat` starts it on http://localhost:8501. Fixed: the browser used to open after a fixed 8 s, too early for a slow first start; it now opens once the app answers.
+- **Website:** https://lawl1et-1.github.io/her2-virtual-staining/ (GitHub Pages from `docs/` on `night-work`). All 62 files load and match `docs/`, and the headline numbers match `results/`. Deleting `night-work` would take it down.
+- **Public history:** no secrets, tokens, weights, dataset archives or personal paths in any pushed commit.
 
-**Rayan's decisions (2026-11-28 morning)**
-- The demo stays on the current ASP model. Run a (`asp256reg`) is not used in it.
+**Decisions that stand (Rayan, 2026-11-28)**
+- The demo stays on the current ASP model; run a (`asp256reg`) is not used in it.
 - The crop-level classifier run is not started. It stays a documented option (cost and risks under "Next steps").
 - Streamlit stays pinned at 1.67.0.
 
 **Still open**
-1. **Merge `night-work` into `main`?** Not asked for; nothing was merged.
-2. **Deployment: done.**
-   - **This PC:** `run_demo.bat` starts the full Streamlit demo on http://localhost:8501 (first start ~50 s) and opens the browser.
-   - **Web:** the static version is live at https://lawl1et-1.github.io/her2-virtual-staining/ (GitHub Pages from `docs/` on `night-work`, in the main repo, which is now public). It's read-only and has 12 precomputed test cases. Built by `scripts/make_static_site.py` into `docs/`. All 12 cases were checked on the live site on 2026-11-29.
-3. **Demo rehearsal:** say plainly on stage that the generated stain does not carry the HER2 level. The 3+ example is in `results/figures/examples_asp256.png`.
+1. **Merge `night-work` into `main`:** a clean fast-forward. `main` is the public repo's default branch, and until the merge it shows the old README without results.
+2. **BCI example images are public** (60 on the website, plus the figures in `results/`). The licence allows non-commercial use with a citation but says nothing about redistributing images. If in doubt, ask the BCI authors (contacts are in the dataset's README).
+3. **Backup:** the weights and precomputed outputs (`checkpoints/`, `results/precomputed/`) are kept out of git, so GitHub has no copy. Make sure there is one besides this PC.
+4. **When presenting:** say plainly that the generated stain does not carry the HER2 level. The 3+ example is in `results/figures/examples_asp256.png`.
 
 **Goal:** H&E → HER2 IHC virtual staining on BCI, with an uncertainty map that shows where the generated image is unreliable, and a check that the map really flags errors. The jury mostly judges the **demo**.
 
@@ -181,7 +177,7 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 
 ## Next steps
 
-1. **Rayan:** decide whether to merge `night-work` into `main`. Not done tonight, as instructed.
+1. **Rayan:** decide whether to merge `night-work` into `main`. Not done, because it needs Rayan's go.
 2. **Demo rehearsal with ASP:** check the typical cases per HER2 level and the side-by-side baseline vs ASP. Say plainly that the generated stain does not carry the HER2 level, and that two fixes were tried and failed (Phase 3b; the note is in the demo's "How to read" panel and in the README).
 3. **Next option, not started (Rayan decided on 2026-11-28 not to run it for now; kept as a documented option): a crop-level HER2 classifier used as a frozen loss term** (`her2_term: classifier` already exists in `src/her2vs/models/her2_term.py`).
    - **Cost:** about 1 h to train a separate crop-level classifier on real IHC 256 px crops (it must be a different model from the evaluation classifier). Then about 8 h of GPU for a 40-epoch ASP run, plus 30 min for the val decision. Roughly one night.
@@ -197,6 +193,7 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 
 | when | decision | why |
 |---|---|---|
+| 2026-12-23 | Final check: `run_demo.bat` waits until the app answers before it opens the browser. The top of this file is now the final status; the 2026-11-28 morning report it replaces is in the git history. | A first start took about 48 s, and the browser opened after 8 s, so it would have shown a connection error on demo day. |
 | 2026-11-28 | Rayan: the demo stays on the current ASP model (run a is not used); the crop-level classifier run is not started and stays a documented option; Streamlit stays pinned at 1.67.0. | Rayan's call after the morning report. |
 | 2026-11-29 | The separate demo repo was deleted and the main repo made public (both by Rayan, not in this session). Rayan chose to serve the website from the main repo: GitHub Pages from `docs/` on `night-work`. Image file names no longer contain `+` (Rayan reported that best/worst didn't work; `+` in URLs is a known server pitfall), and the page shows loading and error states when switching cases. | Pages is free on a public repo. `night-work` keeps the rule that only `night-work` is pushed. This puts ~12 MB of downscaled BCI images (60 files, non-commercial, cited) into the code repo's history, accepted by Rayan's choice. |
 | 2026-11-28 | Rayan asked for the website to be deployed on GitHub. It is published as a static GitHub Pages site in a **separate public repo**, `Lawl1et-1/her2-virtual-staining-demo`, with 12 test cases, BCI images downscaled to 640 px, and the BCI citation and non-commercial note on the page. | GitHub Pages can't run Streamlit. Pages on the private code repo needs a paid plan. A separate repo keeps the code, the weights and the full dataset private, and keeps data out of the code repo's history. The BCI licence allows non-commercial use with a citation. |
@@ -236,7 +233,7 @@ No OOM, so neither a smaller batch nor gradient accumulation was needed. With 4 
 ## Rules
 
 - **No AI-assistant names or attribution anywhere in the repo,** commit messages included.
-- No data or weights in git.
+- No data or weights in git. Only exception, by Rayan's choice: the website's 60 downscaled example images in `docs/img/`.
 - No Kaggle or GitHub upload, start or publish without Rayan's confirmation.
 - No push to `main`.
 - Local GPU: FP32 only (GTX 16xx), one GPU job at a time.

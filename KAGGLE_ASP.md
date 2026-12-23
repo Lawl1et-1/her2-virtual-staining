@@ -22,7 +22,7 @@ This rebuilds `kaggle_upload/her2vs_code.zip` from the current commit. It refuse
 1. **Data**: drag `data/raw/BCI_light512.zip`.
    - Title: `bci-light512`. Visibility: **Private**. Click **Create**.
    - Kaggle extracts the zip itself. The upload takes a while: keep the tab open until it says the dataset is ready.
-   - Licence note: BCI is non-commercial and must stay private.
+   - Licence note: BCI is for non-commercial use and its licence does not grant redistribution, so keep the dataset private.
 2. **Code**: drag `kaggle_upload/her2vs_code.zip`.
    - Title: `her2vs-code`, **Private**, **Create**.
    - If you change the code later, open this dataset → **New Version** → upload the new zip.

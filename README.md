@@ -15,9 +15,9 @@ The project trains a model that turns an H&E image of breast cancer tissue into 
 | Does uncertainty flag errors? (Phase 3) | `src/her2vs/eval/uncertainty_analysis.py` | baseline: does NOT predict error. ASP: weakly predicts block error, mostly by tracking predicted brown; does not flag misread images |
 | HER2 score from the generated image (Phase 4) | `src/her2vs/classifier.py`, `configs/classifier.yaml` | trained on real IHC (95% on real IHC); generated images from both models score at chance |
 | Two attempts to make the stain carry the HER2 level (Phase 3b) | `PHASE3B_PLAN.md`, `src/her2vs/data/registration.py`, `src/her2vs/models/her2_term.py`, `configs/asp_reg256.yaml`, `configs/asp_her2dab256.yaml` | both trained and judged on val against criteria fixed beforehand: **neither worked** (see below) |
-| Demo (Phase 5) | `app/app.py` | runs on precomputed results; ASP is the default model |
+| Demo (Phase 5) | `app/app.py`, `run_demo.bat`; static web version in `docs/` | done: the full demo runs locally on precomputed results, with ASP as the default model; the [web version](https://lawl1et-1.github.io/her2-virtual-staining/) shows 12 fixed test cases |
 
-## Results so far (test split, 977 pairs)
+## Results (test split, 977 pairs)
 
 | | KID ↓ | FID ↓ | block DAB error ↓ | HER2 score read from the generated image (balanced acc., chance 0.25) |
 |---|---|---|---|---|
@@ -28,7 +28,7 @@ The project trains a model that turns an H&E image of breast cancer tissue into 
 
 - **Works:** ASP's images look like real IHC (KID 4.7x lower than the baseline's).
 - **Partly works:** block stain error is the best of all runs, and ASP's uncertainty map correlates with error within images, but mostly because it marks brown areas.
-- **Doesn't work yet:** the amount of brown is the same for HER2 0 and 3+ tissue, so the HER2 level cannot be read from the generated image, and the uncertainty map does not warn about it.
+- **Doesn't work:** the amount of brown is the same for HER2 0 and 3+ tissue, so the HER2 level cannot be read from the generated image, and the uncertainty map does not warn about it.
 
 Details: `PHASE2_REPORT.md`, `PHASE3_REPORT.md`.
 
@@ -52,7 +52,7 @@ Registration (a) makes the images more realistic, but not more faithful: SSIM dr
 [BCI dataset](https://github.com/bupt-ai-cz/BCI) (Liu et al., *BCI: Breast Cancer Immunohistochemical Image Generation through Pyramid Pix2pix*, CVPR Workshops 2022):
 - 4,873 H&E/IHC pairs at 1024x1024, with slide-level HER2 labels 0 / 1+ / 2+ / 3+;
 - non-commercial use only, and you must cite the paper;
-- the data is not included in this repository.
+- the dataset is not included in this repository. Only a few example images are: the website's 12 test cases (`docs/img/`, downscaled to 640 px) and the example figures in `results/`.
 
 Put the extracted dataset at `data/raw/BCI_dataset/{HE,IHC}/{train,test}/`. To use another location, set `paths.raw_root` in `configs/data.yaml` or the `HER2VS_RAW_ROOT` environment variable. The train/val/test split is committed in `data/splits/bci_index.csv`.
 
@@ -99,7 +99,7 @@ bash scripts/after_asp_local.sh
 streamlit run app/app.py
 ```
 
-**Running the demo for the jury (on this PC).** Double-click `run_demo.bat` at the repo root. It checks that `.venv`, `results/precomputed/asp256` and the classifier weights are present, starts the app on http://localhost:8501 and opens the browser after a few seconds. The first start takes about 50 s while the libraries load. If the demo is already running, it just opens it. Close the window to stop the demo. Set `DEMO_PORT` to use another port. The full demo is not hosted online: it reads BCI images, precomputed outputs and weights that are kept out of git.
+**Running the demo for the jury (on this PC).** Double-click `run_demo.bat` at the repo root. It checks that `.venv`, `results/precomputed/asp256` and the classifier weights are present, starts the app on http://localhost:8501 and opens the browser as soon as the app answers. A first start can take about a minute while the libraries load; later starts take a few seconds. If the demo is already running, it just opens it. Close the window to stop the demo. Set `DEMO_PORT` to use another port. The full demo is not hosted online: it reads BCI images, precomputed outputs and weights that are kept out of git.
 
 **Static web version:** https://lawl1et-1.github.io/her2-virtual-staining/ (GitHub Pages, served from `docs/` on the `night-work` branch). It's read-only and has 12 precomputed test cases: typical, best and worst per HER2 level, picked by the same rule as the app. It has the slider, uncertainty overlay, re-check boxes with an adjustable threshold, HER2 scores, the baseline side by side and the model card. Nothing is computed live, and there is no upload. Rebuild it with `python scripts/make_static_site.py` (writes `docs/`), then commit and push. The page template is `site_template/index.html`.
 
@@ -121,4 +121,4 @@ streamlit run app/app.py
 
 - **Code:** written for an academic project.
 - **ASP method:** follows Li et al., MICCAI 2023 (BSD-style licence); the code here is a re-implementation, not a copy.
-- **BCI data:** non-commercial use only.
+- **BCI data:** non-commercial use only, with a citation. All other rights are reserved by its authors, and the example images here remain under their terms.
